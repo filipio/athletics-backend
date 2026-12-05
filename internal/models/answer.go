@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/filipio/athletics-backend/pkg/httpio"
@@ -16,14 +15,12 @@ type AnswerOfQuestion struct {
 	datatypes.JSON
 }
 
-func (*AnswerOfQuestion) typeMapping() map[string]func() any {
-	return map[string]func() any{
-		"athlete":         func() any { return &AthleteAnswer{} },
-		"athletes_three":  func() any { return &AthletesThreeAnswer{} },
-		"country":         func() any { return &CountryAnswer{} },
-		"countries_three": func() any { return &CountriesThreeAnswer{} },
-		"numeric_value":   func() any { return &NumericValueAnswer{} },
-	}
+var answerTypes = map[string]func() any{
+	"athlete":         func() any { return &AthleteAnswer{} },
+	"athletes_three":  func() any { return &AthletesThreeAnswer{} },
+	"country":         func() any { return &CountryAnswer{} },
+	"countries_three": func() any { return &CountriesThreeAnswer{} },
+	"numeric_value":   func() any { return &NumericValueAnswer{} },
 }
 
 type AthleteAnswer struct {
@@ -47,17 +44,18 @@ type CountriesThreeAnswer struct {
 }
 
 type NumericValueAnswer struct {
-	Value float64 `json:"value" validate:"required,gte=0"`
+	Value *float64 `json:"value" validate:"required,gte=0"` // pointer so 0 is a valid answer
 }
 
-func (a *AnswerOfQuestion) Validate(questionType string) error {
-	constructor, ok := a.typeMapping()[questionType]
+// Normalize validates the answer against the question type and strips unknown keys,
+// so answers can be compared with the correct answer.
+func (a *AnswerOfQuestion) Normalize(questionType string) error {
+	constructor, ok := answerTypes[questionType]
 	if !ok {
 		return errors.New("invalid question type: " + questionType)
 	}
 
 	answer := constructor()
-
 	if err := json.Unmarshal(a.JSON, answer); err != nil {
 		return errors.New("invalid json")
 	}
@@ -65,72 +63,82 @@ func (a *AnswerOfQuestion) Validate(questionType string) error {
 		return errors.New("invalid json")
 	}
 
+	normalized, err := json.Marshal(answer)
+	if err != nil {
+		return err
+	}
+	a.JSON = normalized
+
 	return nil
 }
 
 type Answer struct {
 	AppModel
-	UserID          uint             `json:"user_id" gorm:"not null" validate:"required"`
-	QuestionID      uint             `json:"question_id" gorm:"not null" validate:"required,id_of=question"`
-	Content         AnswerOfQuestion `json:"content" gorm:"not null" validate:"required"`
-	Points          uint             `json:"points" gorm:"not null;default:0" validate:"eq=0"` // validation is set so it is not possible to set points manually
+	UserID          uint             `json:"user_id" gorm:"not null"`
+	QuestionID      uint             `json:"question_id" gorm:"not null"`
+	Content         AnswerOfQuestion `json:"content" gorm:"not null"`
+	Points          uint             `json:"points" gorm:"not null;default:0"`
 	PointsGrantedAt *time.Time       `json:"points_granted_at"`
 }
 
-func (m Answer) Validate(db *gorm.DB) error {
-	var question Question
-	db.First(&question, m.QuestionID)
-
-	if err := m.Content.Validate(question.Type); err != nil {
-		return httpio.AppValidationError{
-			FieldPath: "content",
-			AppError:  httpio.AppError{Message: err.Error()},
-		}
+// users see their own answers; answers of others become visible once the event is closed
+func (m Answer) GetAllQuery(db *gorm.DB, r *http.Request) (*gorm.DB, error) {
+	db, err := byIds(db, r)
+	if err != nil {
+		return nil, err
 	}
+	db = visibleAnswers(db, r)
 
-	var event Event
-	db.First(&event, question.EventID)
-
-	return event.IsPresent()
-}
-
-func (m Answer) GetAllQuery(db *gorm.DB, r *http.Request) *gorm.DB {
-	db = onlyCurrentUserRecords(db, r)
-	db = getByIds(db, r)
+	questionIds, err := httpio.IntListQueryValue(r, "question_ids")
+	if err != nil {
+		return nil, err
+	}
+	if questionIds != nil {
+		db = db.Where("answers.question_id IN ?", questionIds)
+	}
 
 	queryParams := r.URL.Query()
-	if queryParams.Has("question_ids") {
-		questionIds := strings.Split(queryParams.Get("question_ids"), ",")
-		db = db.Where("question_id IN (?)", questionIds)
-	}
-
 	if queryParams.Has("user_id") {
-		db = db.Where("user_id = ?", queryParams.Get("user_id"))
+		db = db.Where("answers.user_id = ?", httpio.IntQueryValue(r, "user_id"))
 	}
 	if queryParams.Has("event_id") {
-		db = db.Joins("JOIN questions ON questions.id = answers.question_id").
-			Where("questions.event_id = ?", queryParams.Get("event_id"))
+		db = db.Where("answers.question_id IN (?)", questionsOfEvent(db, httpio.IntQueryValue(r, "event_id")))
 	}
 
-	return db
+	return db, nil
 }
 
 func (m Answer) GetQuery(db *gorm.DB, r *http.Request) *gorm.DB {
-	db = onlyCurrentUserRecords(db, r)
-	db = GetByIdQuery(db, r)
-	return db
+	return GetByIdQuery(visibleAnswers(db, r), r)
 }
 
 func (m Answer) BuildResponse() any {
 	return m
 }
 
-func onlyCurrentUserRecords(db *gorm.DB, r *http.Request) *gorm.DB {
-	onlyForCurrentUser := r.Context().Value(httpio.OnlyCurrentUserContextKey).(bool)
-	if onlyForCurrentUser {
-		currentUser := r.Context().Value(httpio.UserContextKey).(User)
-		return db.Where("user_id = ?", currentUser.ID)
-	} else {
+func visibleAnswers(db *gorm.DB, r *http.Request) *gorm.DB {
+	user, _ := currentUser(r)
+
+	if onlyForCurrentUser(r) {
+		return db.Where("answers.user_id = ?", user.ID)
+	}
+	if isOrganizerOrAdmin(r) {
 		return db
 	}
+
+	closedQuestions := newQuery(db).Table("questions").
+		Select("questions.id").
+		Joins("JOIN events ON events.id = questions.event_id").
+		Where("events.deadline < NOW()")
+
+	return db.Where("answers.user_id = ? OR answers.question_id IN (?)", user.ID, closedQuestions)
+}
+
+func questionsOfEvent(db *gorm.DB, eventID int) *gorm.DB {
+	return newQuery(db).Table("questions").Select("id").Where("event_id = ?", eventID)
+}
+
+// newQuery returns a fresh query builder (no conditions inherited from db), used for subqueries
+func newQuery(db *gorm.DB) *gorm.DB {
+	return db.Session(&gorm.Session{NewDB: true})
 }

@@ -8,16 +8,14 @@ import (
 	"github.com/filipio/athletics-backend/pkg/httpio"
 )
 
+// marks requests under /users/me, so models only return the current user's records
 func OnlyCurrentUserMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		if strings.Contains(r.URL.Path, httpio.OnlyCurrentUserPath) {
-			ctx = context.WithValue(ctx, httpio.OnlyCurrentUserContextKey, true)
-		} else {
-			ctx = context.WithValue(ctx, httpio.OnlyCurrentUserContextKey, false)
-		}
+		path := strings.TrimSuffix(r.URL.Path, "/")
+		_, after, found := strings.Cut(path, httpio.OnlyCurrentUserPath)
+		onlyCurrentUser := found && (after == "" || strings.HasPrefix(after, "/"))
 
-		r = r.WithContext(ctx)
-		next.ServeHTTP(w, r)
+		ctx := context.WithValue(r.Context(), httpio.OnlyCurrentUserContextKey, onlyCurrentUser)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

@@ -2,44 +2,47 @@ package models
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
-	"github.com/filipio/athletics-backend/pkg/httpio"
 	"gorm.io/gorm"
 )
 
 type User struct {
 	AppModel
-	Username            string   `json:"username" validate:"required" gorm:"not null;default:'no_name'"`
-	Email               string   `json:"email" validate:"required,email" gorm:"not null;unique"`
-	Password            string   `json:"password" validate:"required,min=6" gorm:"not null"`
-	Roles               []Role   `json:"roles" gorm:"many2many:user_roles;constraint:OnDelete:CASCADE"`
-	Answers             []Answer `json:"answers,omitempty" gorm:"foreignKey:UserID;constraint:OnDelete:CASCADE"`
-	SkipPasswordHashing bool     `json:"-" gorm:"-"`
+	Username string   `json:"username" gorm:"not null;default:'no_name'"`
+	Email    string   `json:"email" gorm:"not null;unique"`
+	Password string   `json:"-" gorm:"not null"` // bcrypt hash, set via SetPassword
+	Roles    []Role   `json:"roles" gorm:"many2many:user_roles;constraint:OnDelete:CASCADE"`
+	Answers  []Answer `json:"answers,omitempty" gorm:"foreignKey:UserID;constraint:OnDelete:CASCADE"`
 }
 
-func (m User) GetAllQuery(db *gorm.DB, r *http.Request) *gorm.DB {
-	return db.Preload("Roles")
+func (m *User) SetPassword(plain string) error {
+	hash, err := HashPassword(plain)
+	if err != nil {
+		return err
+	}
+	m.Password = hash
+	return nil
+}
+
+func (m User) HasRole(name string) bool {
+	return slices.ContainsFunc(m.Roles, func(role Role) bool { return role.Name == name })
+}
+
+func (m User) GetAllQuery(db *gorm.DB, r *http.Request) (*gorm.DB, error) {
+	db, err := byIds(db, r)
+	return db.Preload("Roles"), err
 }
 
 func (m User) GetQuery(db *gorm.DB, r *http.Request) *gorm.DB {
-	db = onlyCurrentUser(db, r)
 	db = db.Preload("Roles")
-	if httpio.IntPathValue(r, "id") != 0 {
-		db = GetByIdQuery(db, r)
+	if onlyForCurrentUser(r) {
+		user, _ := currentUser(r)
+		return db.Where("users.id = ?", user.ID)
 	}
 
-	return db
-}
-
-func onlyCurrentUser(db *gorm.DB, r *http.Request) *gorm.DB {
-	onlyForCurrentUser := r.Context().Value(httpio.OnlyCurrentUserContextKey).(bool)
-	if onlyForCurrentUser {
-		currentUser := r.Context().Value(httpio.UserContextKey).(User)
-		return db.Where("id = ?", currentUser.ID)
-	} else {
-		return db
-	}
+	return GetByIdQuery(db, r)
 }
 
 type UserResponse struct {

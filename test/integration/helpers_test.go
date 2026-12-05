@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/filipio/athletics-backend/internal/models"
+	"github.com/filipio/athletics-backend/pkg/httpio"
 )
 
 func executeHttp[T any](method string, path string, body any) (*http.Response, *T, error) {
@@ -66,19 +66,36 @@ func Delete[T any](path string) (*http.Response, *T, error) {
 	return executeHttp[T]("DELETE", path, nil)
 }
 
-func beforeEach() {
-	dbInstance.Where("1 = 1").Delete(&models.Pokemon{})
-}
-
-func afterEach() {
-}
-
 func testCase(test func(t *testing.T)) func(*testing.T) {
 	return func(t *testing.T) {
-		beforeEach()
-		defer afterEach()
 		test(t)
 	}
+}
+
+// cleanTables deletes all rows of the given models before a test
+func cleanTables(records ...any) {
+	for _, record := range records {
+		dbInstance.Where("1 = 1").Delete(record)
+	}
+}
+
+// executeHttpAnonymous sends a request without the Authorization header
+func executeHttpAnonymous[T any](method string, path string, body any) (*http.Response, *T, error) {
+	return executeHttpWithToken[T](method, path, body, "")
+}
+
+// loginAs returns an access token for the given credentials
+func loginAs(t *testing.T, email, password string) string {
+	t.Helper()
+	response, result, err := Post[map[string]any]("/api/v1/login", httpio.AnyMap{"email": email, "password": password})
+	if err != nil {
+		t.Fatalf("login request failed: %v", err)
+	}
+	token, ok := (*result)["access_token"].(string)
+	if response.StatusCode != http.StatusOK || !ok {
+		t.Fatalf("login failed with status %d: %v", response.StatusCode, *result)
+	}
+	return token
 }
 
 func ToStruct[T any](obj any) T {
@@ -109,7 +126,9 @@ func executeHttpWithToken[T any](method string, path string, body any, token str
 	)
 
 	req.Header.Add("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to create request: %w", err)

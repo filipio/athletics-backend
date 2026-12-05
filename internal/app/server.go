@@ -2,20 +2,22 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
-	"sync"
+	"strings"
+	"syscall"
 	"time"
 
-	"github.com/filipio/athletics-backend/pkg/config"
 	"github.com/filipio/athletics-backend/internal/email"
 	m "github.com/filipio/athletics-backend/internal/middleware"
 	"github.com/filipio/athletics-backend/internal/models"
-	"github.com/filipio/athletics-backend/pkg/httpio"
 	"github.com/filipio/athletics-backend/internal/workers"
+	"github.com/filipio/athletics-backend/pkg/config"
+	"github.com/filipio/athletics-backend/pkg/httpio"
 	"github.com/joho/godotenv"
 	"github.com/riverqueue/river"
 	"github.com/rs/cors"
@@ -24,124 +26,121 @@ import (
 
 const shutdownTimeout = 10 * time.Second
 
-func seed(db *gorm.DB) {
-	adminRole := models.Role{Name: httpio.AdminRole}
-	userRole := models.Role{Name: httpio.UserRole}
-	organizerRole := models.Role{Name: httpio.OrganizerRole}
-
-	db.FirstOrCreate(&adminRole, adminRole)
-	db.FirstOrCreate(&userRole, userRole)
-	db.FirstOrCreate(&organizerRole, organizerRole)
+func seed(db *gorm.DB) error {
+	roles := map[string]*models.Role{}
+	for _, name := range []string{httpio.AdminRole, httpio.UserRole, httpio.OrganizerRole} {
+		role := models.Role{Name: name}
+		if err := db.FirstOrCreate(&role, models.Role{Name: name}).Error; err != nil {
+			return err
+		}
+		roles[name] = &role
+	}
 
 	adminEmail := os.Getenv("ADMIN_EMAIL")
 	adminPassword := os.Getenv("ADMIN_PASSWORD")
 	adminUsername := os.Getenv("ADMIN_USERNAME")
-
-	if adminEmail != "" && adminPassword != "" && adminUsername != "" {
-		adminUser := models.User{
-			Email:    adminEmail,
-			Password: adminPassword,
-			Username: adminUsername,
-		}
-
-		db.FirstOrCreate(&adminUser, models.User{Email: adminEmail})
-		db.Model(&adminUser).Association("Roles").Append(&adminRole)
+	if adminEmail == "" || adminPassword == "" || adminUsername == "" {
+		return nil
 	}
+
+	var admin models.User
+	err := db.Where("email = ?", adminEmail).First(&admin).Error
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		admin = models.User{Email: adminEmail, Username: adminUsername}
+		if err := admin.SetPassword(adminPassword); err != nil {
+			return err
+		}
+		if err := db.Create(&admin).Error; err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	case !models.IsPasswordHash(admin.Password):
+		// admins seeded by older versions had a plain text password
+		if err := admin.SetPassword(adminPassword); err != nil {
+			return err
+		}
+		if err := db.Model(&admin).Update("password", admin.Password).Error; err != nil {
+			return err
+		}
+	}
+
+	return db.Model(&admin).Association("Roles").Append(roles[httpio.AdminRole])
 }
 
 // the only function to be used in order to add new workers
 func appWorkers(deps *config.Dependencies) *river.Workers {
 	riverWorkers := river.NewWorkers()
 
-	river.AddWorker(riverWorkers, workers.NewSortWorker(deps))
-	river.AddWorker(riverWorkers, workers.NewPokemonWorker(deps))
 	river.AddWorker(riverWorkers, workers.NewPointsGranterWorker(deps))
 
 	return riverWorkers
 }
 
 func Run(ctx context.Context, envPath string) error {
-	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt)
+	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+
+	if os.Getenv("APP_ENV") != "prod" {
+		if err := godotenv.Load(envPath); err != nil {
+			return fmt.Errorf("loading %s: %w", envPath, err)
+		}
+	}
 
 	httpio.SetupLogger()
 
-	if os.Getenv("APP_ENV") != "prod" {
-		slog.Info("loading .env file in local environment")
-
-		err := godotenv.Load(envPath)
-		if err != nil {
-			slog.Error("error loading .env file in local environment")
-			return err
-		}
+	if os.Getenv("JWT_SIGNING_SECRET") == "" {
+		return errors.New("JWT_SIGNING_SECRET must be set")
 	}
 
 	db := config.DatabaseConnection()
 	slog.Info("established connection to database")
 
-	seed(db)
+	if err := seed(db); err != nil {
+		return fmt.Errorf("seeding database: %w", err)
+	}
 	slog.Info("seeded database")
 
 	httpio.RegisterValidations(db)
 
-	// Initialize email sender
-	emailSender := email.GetDefaultEmailSender()
+	deps := config.NewDependencies(db, nil, email.GetDefaultEmailSender())
 
-	// Create dependencies container (workers set to nil temporarily)
-	deps := config.NewDependencies(db, nil, emailSender)
-
-	// Create workers with dependencies
 	workersClient := config.SetupWorkersClient(ctx, db, appWorkers(deps))
+	deps.Workers = workersClient.InsertClient
 	slog.Info("started workers client")
 
-	// Update Workers in deps
-	deps.Workers = workersClient.InsertClient
-
-	port := os.Getenv("PORT")
-	addr := fmt.Sprintf(":%s", port)
-	handler := newServerHandler(deps)
 	httpServer := &http.Server{
-		Addr:    addr,
-		Handler: handler,
+		Addr:              fmt.Sprintf(":%s", os.Getenv("PORT")),
+		Handler:           newServerHandler(deps),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
+	serverErr := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "address", httpServer.Addr)
-		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			slog.Error("error listening and serving", "error", err)
-			os.Exit(1)
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErr <- err
 		}
 	}()
 
-	// below is used for graceful shutdown
-	var waitGroup sync.WaitGroup
-	waitGroup.Add(1)
+	select {
+	case err := <-serverErr:
+		return fmt.Errorf("listening and serving: %w", err)
+	case <-ctx.Done():
+	}
 
-	go func() {
-		defer waitGroup.Done()
-		<-ctx.Done()
-		// make a new context for the Shutdown
-		shutdownCtx := context.Background()
-		httpShutdownCtx, cancelHttp := context.WithTimeout(shutdownCtx, shutdownTimeout)
-		workersShutdownCtx, cancelWorkers := context.WithTimeout(shutdownCtx, shutdownTimeout)
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancelShutdown()
 
-		defer cancelWorkers()
-		defer cancelHttp()
+	// stop accepting requests first, so in-flight requests can still enqueue jobs
+	httpErr := httpServer.Shutdown(shutdownCtx)
+	workersErr := workersClient.Shutdown(shutdownCtx)
 
-		if err := workersClient.Shutdown(workersShutdownCtx); err != nil {
-			slog.Error("error shutting down workers client", "error", err)
-			os.Exit(1)
-		}
-
-		if err := httpServer.Shutdown(httpShutdownCtx); err != nil {
-			slog.Error("error shutting down http server", "error", err)
-			os.Exit(1)
-		}
-
-	}()
-
-	waitGroup.Wait()
-	return nil
+	return errors.Join(httpErr, workersErr)
 }
 
 func newServerHandler(deps *config.Dependencies) http.Handler {
@@ -149,14 +148,33 @@ func newServerHandler(deps *config.Dependencies) http.Handler {
 	addRoutes(mux, deps)
 
 	c := cors.New(cors.Options{
-		AllowedOrigins:   []string{"http://localhost:3000"},
+		AllowedOrigins:   allowedOrigins(),
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Content-Type", "Authorization"},
 		AllowCredentials: true,
 	})
+
 	var handler http.Handler = c.Handler(mux)
 	handler = m.OnlyCurrentUserMiddleware(handler)
+	handler = m.BodyLimitMiddleware(handler)
+	handler = m.RecoverMiddleware(handler)
 	handler = m.LoggingMiddleware(handler)
 
 	return handler
+}
+
+// CORS_ALLOWED_ORIGINS is a comma separated list of origins
+func allowedOrigins() []string {
+	raw := os.Getenv("CORS_ALLOWED_ORIGINS")
+	if raw == "" {
+		return []string{"http://localhost:3000"}
+	}
+
+	var origins []string
+	for origin := range strings.SplitSeq(raw, ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			origins = append(origins, origin)
+		}
+	}
+	return origins
 }

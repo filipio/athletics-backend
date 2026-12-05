@@ -6,7 +6,10 @@ import (
 	"github.com/resend/resend-go/v3"
 )
 
-//go:generate mockgen -destination=../mocks/mock_email_sender.go -package=mocks github.com/filipio/athletics-backend/internal/email EmailSender
+type VerificationEmailParams struct {
+	To                string
+	VerificationToken string
+}
 
 type EmailSender interface {
 	SendVerificationEmail(ctx context.Context, params VerificationEmailParams) error

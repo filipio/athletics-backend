@@ -1,179 +1,128 @@
 package controllers
 
 import (
+	"errors"
 	"net/http"
 
-	"github.com/filipio/athletics-backend/pkg/config"
 	"github.com/filipio/athletics-backend/internal/models"
+	"github.com/filipio/athletics-backend/pkg/config"
 	"github.com/filipio/athletics-backend/pkg/httpio"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
+// Input is a request payload for creating/updating model M.
+// Only fields copied in Apply can be set by clients.
+type Input[M any] interface {
+	httpio.Validatable
+	Apply(*M)
+}
+
+// pointer to an Input, so inputs can use pointer receivers
+type inputPtr[I any, M any] interface {
+	*I
+	Input[M]
+}
+
 func GetAll[T httpio.DbModel](deps *config.Dependencies) httpio.HandlerWithError {
-	return httpio.HandlerWithError(
-		func(w http.ResponseWriter, r *http.Request) error {
-			db := deps.DB
-			var instance T
+	return func(w http.ResponseWriter, r *http.Request) error {
+		var instance T
 
-			query := instance.GetAllQuery(db, r)
+		query, err := instance.GetAllQuery(deps.DB, r)
+		if err != nil {
+			return err
+		}
 
-			var totalCount int64
+		params := httpio.BuildPaginationParams(r)
+		order, err := models.OrderColumn(deps.DB, &instance, params)
+		if err != nil {
+			return err
+		}
 
-			totalCountResult := query.Model(&instance).Count(&totalCount)
-			if totalCountResult.Error != nil {
-				return totalCountResult.Error
-			}
+		response, err := models.Paginate(query, &instance, params, order, func(record T) any { return record.BuildResponse() })
+		if err != nil {
+			return err
+		}
 
-			paginationParams := httpio.BuildPaginationParams(r)
-
-			var records []T
-			queryResult := models.PaginateQuery(query, paginationParams).Find(&records)
-			if queryResult.Error != nil {
-				return queryResult.Error
-			}
-
-			var responseRecords []any = make([]any, len(records))
-			for i, record := range records {
-				responseRecords[i] = record.BuildResponse()
-			}
-
-			paginationResponse := httpio.BuildPaginatedResponse(responseRecords, totalCount, paginationParams)
-			if err := httpio.Encode(w, r, http.StatusOK, paginationResponse); err != nil {
-				return err
-			}
-
-			return nil
-		})
+		return httpio.Encode(w, r, http.StatusOK, response)
+	}
 }
 
 func Get[T httpio.DbModel](deps *config.Dependencies) httpio.HandlerWithError {
-	return httpio.HandlerWithError(
-		func(w http.ResponseWriter, r *http.Request) error {
-			db := deps.DB
-			var record T
+	return func(w http.ResponseWriter, r *http.Request) error {
+		record, err := find[T](deps.DB, r)
+		if err != nil {
+			return err
+		}
 
-			query := record.GetQuery(db, r)
-			queryResult := query.First(&record)
-
-			if queryResult.Error != nil {
-				if queryResult.Error.Error() != "record not found" {
-					return queryResult.Error
-				} else {
-					return httpio.RecordNotFoundError{}
-				}
-			}
-
-			response := record.BuildResponse()
-
-			if err := httpio.Encode(w, r, http.StatusOK, response); err != nil {
-				return err
-			}
-
-			return nil
-
-		})
+		return httpio.Encode(w, r, http.StatusOK, record.BuildResponse())
+	}
 }
 
-func Create[T httpio.DbModel](deps *config.Dependencies) httpio.HandlerWithError {
-	return httpio.HandlerWithError(
-		func(w http.ResponseWriter, r *http.Request) error {
-			db := deps.DB
-			record, err := httpio.DecodeAndValidate[T](r, db)
+func Create[T httpio.DbModel, I any, PI inputPtr[I, T]](deps *config.Dependencies) httpio.HandlerWithError {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		input, err := httpio.DecodeAndValidate[I, PI](r, deps.DB)
+		if err != nil {
+			return err
+		}
 
-			if err != nil {
-				return err
-			}
+		var record T
+		PI(&input).Apply(&record)
 
-			if err := db.Transaction(func(tx *gorm.DB) error {
-				if err := tx.Create(&record).Error; err != nil {
-					return err
-				}
+		if err := deps.DB.Omit(clause.Associations).Create(&record).Error; err != nil {
+			return err
+		}
 
-				return nil
-			}); err != nil {
-				return err
-			}
-
-			db.First(&record, record.GetID())
-			response := record.BuildResponse()
-
-			if err := httpio.Encode(w, r, http.StatusOK, response); err != nil {
-				return err
-			}
-
-			return nil
-		})
+		return httpio.Encode(w, r, http.StatusOK, record.BuildResponse())
+	}
 }
 
-func Update[T httpio.DbModel](deps *config.Dependencies) httpio.HandlerWithError {
-	return httpio.HandlerWithError(
-		func(w http.ResponseWriter, r *http.Request) error {
-			db := deps.DB
-			record, err := httpio.DecodeAndValidate[T](r, db)
+func Update[T httpio.DbModel, I any, PI inputPtr[I, T]](deps *config.Dependencies) httpio.HandlerWithError {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		input, err := httpio.DecodeAndValidate[I, PI](r, deps.DB)
+		if err != nil {
+			return err
+		}
 
-			if err != nil {
-				return err
-			}
+		record, err := find[T](deps.DB, r)
+		if err != nil {
+			return err
+		}
 
-			baseQuery := db.Model(&record)
-			query := record.UpdateQuery(baseQuery, r)
-			id := httpio.IntPathValue(r, "id")
+		PI(&input).Apply(&record)
 
-			if err := db.Transaction(func(tx *gorm.DB) error {
-				queryResult := query.Updates(&record)
+		if err := deps.DB.Omit(clause.Associations).Save(&record).Error; err != nil {
+			return err
+		}
 
-				if queryResult.Error != nil {
-					return queryResult.Error
-				}
-
-				if queryResult.RowsAffected == 0 {
-					return httpio.RecordNotFoundError{}
-				}
-
-				return nil
-			}); err != nil {
-				return err
-			}
-
-			db.First(&record, id)
-			response := record.BuildResponse()
-
-			if err := httpio.Encode(w, r, http.StatusOK, response); err != nil {
-				return err
-			}
-
-			return nil
-		})
+		return httpio.Encode(w, r, http.StatusOK, record.BuildResponse())
+	}
 }
 
 func Delete[T httpio.DbModel](deps *config.Dependencies) httpio.HandlerWithError {
-	return httpio.HandlerWithError(
-		func(w http.ResponseWriter, r *http.Request) error {
-			db := deps.DB
-			var record T
+	return func(w http.ResponseWriter, r *http.Request) error {
+		var record T
 
-			query := record.DeleteQuery(db, r)
+		result := record.GetQuery(deps.DB, r).Delete(&record)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return httpio.RecordNotFoundError{}
+		}
 
-			if err := db.Transaction(func(tx *gorm.DB) error {
-				queryResult := query.Delete(&record)
+		return httpio.Encode(w, r, http.StatusOK, httpio.AnyMap{})
+	}
+}
 
-				if queryResult.Error != nil {
-					return queryResult.Error
-				}
+// find loads the record identified by the {id} path value, respecting the model's GetQuery filters
+func find[T httpio.DbModel](db *gorm.DB, r *http.Request) (T, error) {
+	var record T
 
-				if queryResult.RowsAffected == 0 {
-					return httpio.RecordNotFoundError{}
-				}
+	err := record.GetQuery(db, r).First(&record).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return record, httpio.RecordNotFoundError{}
+	}
 
-				return nil
-			}); err != nil {
-				return err
-			}
-
-			if err := httpio.Encode(w, r, http.StatusOK, httpio.AnyMap{}); err != nil {
-				return err
-			}
-
-			return nil
-		})
+	return record, err
 }
