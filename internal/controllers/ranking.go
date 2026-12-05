@@ -10,6 +10,7 @@ import (
 )
 
 type RankingItem struct {
+	UserID      uint   `json:"user_id"`
 	Username    string `json:"username"`
 	TotalPoints int    `json:"total_points"`
 }
@@ -33,7 +34,7 @@ func GetRanking(deps *config.Dependencies) httpio.HandlerWithError {
 		}
 
 		query = query.Group("users.id, users.username").
-			Select("users.username, sum(answers.points) as total_points")
+			Select("users.id AS user_id, users.username, sum(answers.points) AS total_points")
 
 		params := httpio.BuildPaginationParams(r)
 		order := clause.OrderByColumn{Column: clause.Column{Name: "total_points"}, Desc: true}
