@@ -28,9 +28,8 @@ createdb athletics_backend_test
 atlas migrate apply --env dev 
 ```
 
-for testing
 3. run the app (call in project root directory)  
-   `go run ./cmd`
+   `go run ./cmd/server`
 
 ## Testing
 Run migrations for test environment
@@ -40,4 +39,4 @@ atlas migrate apply --env test
 `go test ./...`
 
 ## App structure
-Because appplication is written in golang, the easiest way to explore the app is to start from `./cmd/main.go` file and follow along to check how things work
+Start from `./cmd/server/main.go` and follow `internal/app` (startup and routes). See `CLAUDE.md` for an overview of the layout and conventions, and `openapi.yaml` for the API.
