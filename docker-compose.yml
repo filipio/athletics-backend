@@ -14,7 +14,14 @@ services:
       - DB_NAME=${DB_NAME}
       - DB_PORT=${DB_PORT}
       - DB_HOST=db
+      - DB_URL=postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
       - PORT=8080
+      - JWT_SIGNING_SECRET=${JWT_SIGNING_SECRET}
+      - ADMIN_EMAIL=${ADMIN_EMAIL}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      - ADMIN_USERNAME=${ADMIN_USERNAME}
+      - RESEND_API_KEY=${RESEND_API_KEY}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
       - APP_ENV=prod # signalized not loading of .env file in app code
 
   db:
@@ -29,7 +36,7 @@ services:
       - postgres_data:/var/lib/postgresql/data/
       - ./docker-init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER}"]
       interval: 1s
       timeout: 3s
       retries: 10

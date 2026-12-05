@@ -33,5 +33,5 @@ test.http
 .vscode
 .idea
 
-# generated mocks
-test/mocks/*.go
+# local test env
+.env.test

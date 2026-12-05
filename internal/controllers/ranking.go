@@ -3,12 +3,14 @@ package controllers
 import (
 	"net/http"
 
-	"github.com/filipio/athletics-backend/pkg/config"
 	"github.com/filipio/athletics-backend/internal/models"
+	"github.com/filipio/athletics-backend/pkg/config"
 	"github.com/filipio/athletics-backend/pkg/httpio"
+	"gorm.io/gorm/clause"
 )
 
 type RankingItem struct {
+	UserID      uint   `json:"user_id"`
 	Username    string `json:"username"`
 	TotalPoints int    `json:"total_points"`
 }
@@ -21,38 +23,29 @@ type MyRankingResponse struct {
 }
 
 func GetRanking(deps *config.Dependencies) httpio.HandlerWithError {
-	return httpio.HandlerWithError(
-		func(w http.ResponseWriter, r *http.Request) error {
-			query := deps.DB.
-				Model(&models.Answer{}).
-				Joins("JOIN users ON answers.user_id = users.id")
+	return func(w http.ResponseWriter, r *http.Request) error {
+		query := deps.DB.
+			Model(&models.Answer{}).
+			Joins("JOIN users ON answers.user_id = users.id")
 
-			queryParams := r.URL.Query()
-			if queryParams.Has("event_id") {
-				query = query.Joins("JOIN questions ON answers.question_id = questions.id").
-					Where("questions.event_id = ?", queryParams.Get("event_id"))
-			}
+		if r.URL.Query().Has("event_id") {
+			query = query.Joins("JOIN questions ON answers.question_id = questions.id").
+				Where("questions.event_id = ?", httpio.IntQueryValue(r, "event_id"))
+		}
 
-			query = query.Group("users.id, users.username").
-				Select("users.username, sum(answers.points) as total_points")
+		query = query.Group("users.id, users.username").
+			Select("users.id AS user_id, users.username, sum(answers.points) AS total_points")
 
-			orderBy := "total_points"
-			orderDirection := "desc"
-			paginatedResponse, err := models.Paginate[RankingItem](query, r, &httpio.PaginationParams{
-				OrderBy:        orderBy,
-				OrderDirection: orderDirection,
-			}, nil, &models.Answer{})
+		params := httpio.BuildPaginationParams(r)
+		order := clause.OrderByColumn{Column: clause.Column{Name: "total_points"}, Desc: true}
 
-			if err != nil {
-				return err
-			}
+		response, err := models.Paginate[RankingItem](query, &models.Answer{}, params, order, nil)
+		if err != nil {
+			return err
+		}
 
-			if err := httpio.Encode(w, r, http.StatusOK, paginatedResponse); err != nil {
-				return err
-			}
-
-			return nil
-		})
+		return httpio.Encode(w, r, http.StatusOK, response)
+	}
 }
 
 func GetMyRanking(deps *config.Dependencies) httpio.HandlerWithError {
@@ -73,7 +66,7 @@ func GetMyRanking(deps *config.Dependencies) httpio.HandlerWithError {
 			if queryParams.Has("event_id") {
 				userPointsQuery = userPointsQuery.
 					Joins("JOIN questions ON answers.question_id = questions.id").
-					Where("questions.event_id = ?", queryParams.Get("event_id"))
+					Where("questions.event_id = ?", httpio.IntQueryValue(r, "event_id"))
 			}
 
 			if err := userPointsQuery.Scan(&userPointsResult).Error; err != nil {
@@ -91,7 +84,7 @@ func GetMyRanking(deps *config.Dependencies) httpio.HandlerWithError {
 				if queryParams.Has("event_id") {
 					countSubquery = countSubquery.
 						Joins("JOIN questions ON answers.question_id = questions.id").
-						Where("questions.event_id = ?", queryParams.Get("event_id"))
+						Where("questions.event_id = ?", httpio.IntQueryValue(r, "event_id"))
 				}
 
 				countSubquery = countSubquery.
@@ -115,7 +108,7 @@ func GetMyRanking(deps *config.Dependencies) httpio.HandlerWithError {
 			if queryParams.Has("event_id") {
 				totalPlacesQuery = totalPlacesQuery.
 					Joins("JOIN questions ON answers.question_id = questions.id").
-					Where("questions.event_id = ?", queryParams.Get("event_id"))
+					Where("questions.event_id = ?", httpio.IntQueryValue(r, "event_id"))
 			}
 
 			if err := totalPlacesQuery.Count(&totalPlaces).Error; err != nil {
@@ -132,7 +125,7 @@ func GetMyRanking(deps *config.Dependencies) httpio.HandlerWithError {
 
 			if queryParams.Has("event_id") {
 				totalPointsQuery = totalPointsQuery.
-					Where("event_id = ?", queryParams.Get("event_id"))
+					Where("event_id = ?", httpio.IntQueryValue(r, "event_id"))
 			}
 
 			if err := totalPointsQuery.Scan(&totalAvailablePoints).Error; err != nil {

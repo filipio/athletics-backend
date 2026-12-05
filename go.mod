@@ -43,7 +43,6 @@ require (
 )
 
 require (
-	github.com/golang/mock v1.6.0
 	github.com/google/uuid v1.6.0
 	github.com/resend/resend-go/v3 v3.0.0
 	github.com/rs/cors v1.11.1

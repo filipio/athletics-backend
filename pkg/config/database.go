@@ -66,7 +66,7 @@ func DatabaseConnection() *gorm.DB {
 			DSN:                  dsn(),
 			PreferSimpleProtocol: false,
 		}), &gorm.Config{
-			Logger: &SlogLogger{logLevel: logger.Info},
+			Logger: &SlogLogger{logLevel: dbLogLevel()},
 		})
 		if err != nil {
 			slog.Error("failed to initialize database", "error", err.Error())
@@ -85,8 +85,19 @@ func dsn() string {
 	dbname := os.Getenv("DB_NAME")
 	port := os.Getenv("DB_PORT")
 
-	result := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%s sslmode=allow TimeZone=UTC",
-		host, user, password, dbname, port)
+	sslMode := os.Getenv("DB_SSLMODE")
+	if sslMode == "" {
+		sslMode = "prefer"
+	}
 
-	return result
+	return fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%s sslmode=%s TimeZone=UTC",
+		host, user, password, dbname, port, sslMode)
+}
+
+// every SQL statement (with values) is logged outside prod; prod logs only errors and slow queries
+func dbLogLevel() logger.LogLevel {
+	if os.Getenv("APP_ENV") == "prod" {
+		return logger.Warn
+	}
+	return logger.Info
 }

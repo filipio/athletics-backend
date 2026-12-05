@@ -1,88 +1,97 @@
 package app
 
 import (
+	"log/slog"
 	"net/http"
+	"time"
 
-	"github.com/filipio/athletics-backend/pkg/config"
 	"github.com/filipio/athletics-backend/internal/controllers"
 	m "github.com/filipio/athletics-backend/internal/middleware"
 	"github.com/filipio/athletics-backend/internal/models"
+	"github.com/filipio/athletics-backend/pkg/config"
 	"github.com/filipio/athletics-backend/pkg/httpio"
 )
 
 // Contains all the routes of the application. This is the only place where routes are defined.
 func addRoutes(mux *http.ServeMux, deps *config.Dependencies) {
-	db := deps.DB
 	auth := m.NewAuthMiddleware(deps)
+	authLimit := m.NewRateLimiter(30, time.Minute)
+	registrationLimit := m.NewRateLimiter(10, 15*time.Minute)
+
+	handle := func(pattern string, handler httpio.HandlerWithError) {
+		mux.Handle(pattern, m.ErrorsMiddleware(handler))
+	}
 
 	mux.HandleFunc("GET /api/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /api/readyz", func(w http.ResponseWriter, r *http.Request) {
-		result := db.Exec("SELECT 1")
-		if result.Error != nil {
-			w.WriteHeader(http.StatusInternalServerError)
-			w.Write([]byte(result.Error.Error()))
+		if err := deps.DB.Exec("SELECT 1").Error; err != nil {
+			slog.Error("readiness check failed", "error", err)
+			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
 	})
 
-	mux.Handle("GET /api/v1/pokemons", m.ErrorsMiddleware(auth.UserOnly(controllers.GetAll[models.Pokemon](deps))))
-	mux.Handle("GET /api/v1/pokemons/{id}", m.ErrorsMiddleware(controllers.Get[models.Pokemon](deps)))
-	mux.Handle("POST /api/v1/pokemons", m.ErrorsMiddleware(auth.UserOnly(controllers.Create[models.Pokemon](deps))))
-	mux.Handle("PUT /api/v1/pokemons/{id}", m.ErrorsMiddleware(controllers.Update[models.Pokemon](deps)))
-	mux.Handle("DELETE /api/v1/pokemons/{id}", m.ErrorsMiddleware(controllers.Delete[models.Pokemon](deps)))
+	// auth
+	handle("POST /api/v1/auth/register/request-verification", registrationLimit.Limit(controllers.RequestVerification(deps)))
+	handle("POST /api/v1/auth/verify-email", authLimit.Limit(controllers.VerifyEmail(deps)))
+	handle("POST /api/v1/login", authLimit.Limit(controllers.Login(deps)))
+	handle("POST /api/v1/auth/refresh", authLimit.Limit(controllers.RefreshToken(deps)))
+	handle("POST /api/v1/auth/logout", auth.UserOnly(controllers.Logout(deps)))
 
-	mux.Handle("POST /api/v1/auth/register/request-verification", m.ErrorsMiddleware(controllers.RequestVerification(deps)))
-	mux.Handle("POST /api/v1/auth/verify-email", m.ErrorsMiddleware(controllers.VerifyEmail(deps)))
-	mux.Handle("POST /api/v1/login", m.ErrorsMiddleware(controllers.Login(deps)))
-	mux.Handle("POST /api/v1/auth/refresh", m.ErrorsMiddleware(controllers.RefreshToken(deps)))
-	mux.Handle("POST /api/v1/auth/logout", m.ErrorsMiddleware(auth.UserOnly(controllers.Logout(deps))))
+	// users (admin)
+	handle("GET /api/v1/users", auth.AdminOnly(controllers.GetAll[models.User](deps)))
+	handle("GET /api/v1/users/{id}", auth.AdminOnly(controllers.Get[models.User](deps)))
+	handle("POST /api/v1/users", auth.AdminOnly(controllers.CreateUser(deps)))
+	handle("PUT /api/v1/users/{id}", auth.AdminOnly(controllers.UpdateUser(deps)))
+	handle("DELETE /api/v1/users/{id}", auth.AdminOnly(controllers.Delete[models.User](deps)))
 
-	mux.Handle("GET /api/v1/users", m.ErrorsMiddleware(auth.AdminOnly(controllers.GetAll[models.User](deps))))
-	mux.Handle("GET /api/v1/users/{id}", m.ErrorsMiddleware(auth.AdminOnly(controllers.Get[models.User](deps))))
-	mux.Handle("POST /api/v1/users", m.ErrorsMiddleware(auth.AdminOnly(controllers.CreateUser(deps))))
-	mux.Handle("PUT /api/v1/users/{id}", m.ErrorsMiddleware(auth.AdminOnly(controllers.Update[models.User](deps))))
-	mux.Handle("DELETE /api/v1/users/{id}", m.ErrorsMiddleware(auth.AdminOnly(controllers.Delete[models.User](deps))))
+	// current user
+	handle("GET /api/v1/users/me", auth.UserOnly(controllers.Get[models.User](deps)))
+	handle("GET /api/v1/users/me/ranking", auth.UserOnly(controllers.GetMyRanking(deps)))
+	handle("GET /api/v1/users/me/answers", auth.UserOnly(controllers.GetAll[models.Answer](deps)))
+	handle("GET /api/v1/users/me/answers/{id}", auth.UserOnly(controllers.Get[models.Answer](deps)))
+	handle("POST /api/v1/users/me/answers", auth.UserOnly(controllers.CreateAnswer(deps)))
+	handle("PUT /api/v1/users/me/answers/{id}", auth.UserOnly(controllers.UpdateAnswer(deps)))
+	handle("DELETE /api/v1/users/me/answers/{id}", auth.UserOnly(controllers.Delete[models.Answer](deps)))
 
-	mux.Handle("GET /api/v1/athletes", m.ErrorsMiddleware(auth.UserOnly(controllers.GetAll[models.Athlete](deps))))
-	mux.Handle("GET /api/v1/athletes/{id}", m.ErrorsMiddleware(auth.UserOnly(controllers.Get[models.Athlete](deps))))
+	// athletes & disciplines
+	handle("GET /api/v1/athletes", auth.UserOnly(controllers.GetAll[models.Athlete](deps)))
+	handle("GET /api/v1/athletes/{id}", auth.UserOnly(controllers.Get[models.Athlete](deps)))
+	handle("GET /api/v1/disciplines", auth.UserOnly(controllers.GetAll[models.Discipline](deps)))
+	handle("GET /api/v1/disciplines/{id}", auth.UserOnly(controllers.Get[models.Discipline](deps)))
 
-	mux.Handle("GET /api/v1/disciplines", m.ErrorsMiddleware(auth.UserOnly(controllers.GetAll[models.Discipline](deps))))
-	mux.Handle("GET /api/v1/disciplines/{id}", m.ErrorsMiddleware(auth.UserOnly(controllers.Get[models.Discipline](deps))))
+	// typer
+	handle("GET /api/v1/events", auth.UserOnly(controllers.GetAll[models.Event](deps)))
+	handle("GET /api/v1/events/{id}", auth.UserOnly(controllers.Get[models.Event](deps)))
+	handle("POST /api/v1/events", auth.OrganizerOnly(controllers.Create[models.Event, controllers.EventInput](deps)))
+	handle("PUT /api/v1/events/{id}", auth.OrganizerOnly(controllers.Update[models.Event, controllers.EventInput](deps)))
+	handle("DELETE /api/v1/events/{id}", auth.OrganizerOnly(controllers.Delete[models.Event](deps)))
+	handle("POST /api/v1/events/{id}/publish", auth.OrganizerOnly(controllers.PublishEvent(deps)))
+	handle("POST /api/v1/events/{id}/unpublish", auth.OrganizerOnly(controllers.UnpublishEvent(deps)))
 
-	mux.Handle("GET /api/v1/events", m.ErrorsMiddleware(auth.UserOnly(controllers.GetAll[models.Event](deps))))
-	mux.Handle("GET /api/v1/events/{id}", m.ErrorsMiddleware(auth.UserOnly(controllers.Get[models.Event](deps))))
-	mux.Handle("POST /api/v1/events", m.ErrorsMiddleware(auth.OrganizerOnly(controllers.Create[models.Event](deps))))
-	mux.Handle("PUT /api/v1/events/{id}", m.ErrorsMiddleware(auth.OrganizerOnly(controllers.Update[models.Event](deps))))
-	mux.Handle("DELETE /api/v1/events/{id}", m.ErrorsMiddleware(auth.OrganizerOnly(controllers.Delete[models.Event](deps))))
-	mux.Handle("POST /api/v1/events/{id}/publish", m.ErrorsMiddleware(auth.OrganizerOnly(controllers.PublishEvent(deps))))
-	mux.Handle("POST /api/v1/events/{id}/unpublish", m.ErrorsMiddleware(auth.OrganizerOnly(controllers.UnpublishEvent(deps))))
+	handle("GET /api/v1/questions", auth.UserOnly(controllers.GetAll[models.Question](deps)))
+	handle("GET /api/v1/questions/{id}", auth.UserOnly(controllers.Get[models.Question](deps)))
+	handle("POST /api/v1/questions", auth.OrganizerOnly(controllers.CreateQuestion(deps)))
+	handle("PUT /api/v1/questions/{id}", auth.OrganizerOnly(controllers.UpdateQuestion(deps)))
+	handle("DELETE /api/v1/questions/{id}", auth.OrganizerOnly(controllers.Delete[models.Question](deps)))
 
-	mux.Handle("GET /api/v1/questions", m.ErrorsMiddleware(auth.UserOnly(controllers.GetAll[models.Question](deps))))
-	mux.Handle("GET /api/v1/questions/{id}", m.ErrorsMiddleware(auth.UserOnly(controllers.Get[models.Question](deps))))
-	mux.Handle("POST /api/v1/questions", m.ErrorsMiddleware(auth.OrganizerOnly(controllers.CreateQuestion(deps))))
-	mux.Handle("PUT /api/v1/questions/{id}", m.ErrorsMiddleware(auth.OrganizerOnly(controllers.UpdateQuestion(deps))))
-	mux.Handle("DELETE /api/v1/questions/{id}", m.ErrorsMiddleware(auth.OrganizerOnly(controllers.Delete[models.Question](deps))))
+	handle("GET /api/v1/answers", auth.UserOnly(controllers.GetAll[models.Answer](deps)))
+	handle("GET /api/v1/answers/{id}", auth.UserOnly(controllers.Get[models.Answer](deps)))
 
-	mux.Handle("GET /api/v1/users/me/answers", m.ErrorsMiddleware(auth.UserOnly(controllers.GetAll[models.Answer](deps))))
-	mux.Handle("GET /api/v1/users/me/answers/{id}", m.ErrorsMiddleware(auth.UserOnly(controllers.Get[models.Answer](deps))))
-	mux.Handle("POST /api/v1/users/me/answers", m.ErrorsMiddleware(auth.UserOnly(controllers.CreateAnswer(deps))))
-	mux.Handle("PUT /api/v1/users/me/answers/{id}", m.ErrorsMiddleware(auth.UserOnly(controllers.UpdateAnswer(deps))))
-	mux.Handle("DELETE /api/v1/users/me/answers/{id}", m.ErrorsMiddleware(auth.UserOnly(controllers.Delete[models.Answer](deps))))
+	handle("GET /api/v1/ranking", auth.UserOnly(controllers.GetRanking(deps)))
 
-	mux.Handle("GET /api/v1/users/me", m.ErrorsMiddleware(auth.UserOnly(controllers.Get[models.User](deps))))
-	mux.Handle("GET /api/v1/users/me/ranking", m.ErrorsMiddleware(auth.UserOnly(controllers.GetMyRanking(deps))))
-
-	mux.Handle("GET /api/v1/answers", m.ErrorsMiddleware(auth.UserOnly(controllers.GetAll[models.Answer](deps))))
-	mux.Handle("GET /api/v1/answers/{id}", m.ErrorsMiddleware(auth.UserOnly(controllers.Get[models.Answer](deps))))
-
-	mux.Handle("GET /api/v1/ranking", m.ErrorsMiddleware(auth.UserOnly(controllers.GetRanking(deps))))
+	// calendar (public read, admin write)
+	handle("GET /api/v1/calendar-events", controllers.GetAll[models.CalendarEvent](deps))
+	handle("GET /api/v1/calendar-events/{id}", controllers.Get[models.CalendarEvent](deps))
+	handle("POST /api/v1/calendar-events", auth.AdminOnly(controllers.Create[models.CalendarEvent, controllers.CalendarEventInput](deps)))
+	handle("PUT /api/v1/calendar-events/{id}", auth.AdminOnly(controllers.Update[models.CalendarEvent, controllers.CalendarEventInput](deps)))
+	handle("DELETE /api/v1/calendar-events/{id}", auth.AdminOnly(controllers.Delete[models.CalendarEvent](deps)))
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		response := httpio.ErrorsResponse{
+		httpio.Encode(w, r, http.StatusNotFound, httpio.ErrorsResponse{
 			ErrorType: "not_found_error",
 			Details:   "path not found",
-		}
-		httpio.Encode(w, r, http.StatusNotFound, response)
+		})
 	})
 }
