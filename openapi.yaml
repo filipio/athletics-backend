@@ -210,7 +210,7 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateUserPayload'
       responses:
-        '201':
+        '200':
           description: User created successfully
           content:
             application/json:
@@ -298,7 +298,7 @@ paths:
           schema:
             type: integer
       responses:
-        '204':
+        '200':
           description: User deleted successfully
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -512,7 +512,7 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateEventPayload'
       responses:
-        '201':
+        '200':
           description: Event created successfully
           content:
             application/json:
@@ -598,7 +598,7 @@ paths:
           schema:
             type: integer
       responses:
-        '204':
+        '200':
           description: Event deleted successfully
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -791,7 +791,7 @@ paths:
           schema:
             type: integer
       responses:
-        '204':
+        '200':
           description: Question deleted successfully
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -929,7 +929,7 @@ paths:
           schema:
             type: integer
       responses:
-        '204':
+        '200':
           description: Answer deleted successfully
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -1027,6 +1027,124 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/v1/calendar-events:
+    get:
+      tags:
+        - Calendar
+      summary: List calendar events
+      description: Public. Filter by date range with from/to (inclusive).
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/OrderByParam'
+        - $ref: '#/components/parameters/OrderDirParam'
+        - $ref: '#/components/parameters/IdsParam'
+        - name: from
+          in: query
+          schema:
+            type: string
+          description: Start date (YYYY-MM-DD or RFC3339)
+        - name: to
+          in: query
+          schema:
+            type: string
+          description: End date (YYYY-MM-DD includes the whole day, or RFC3339)
+      responses:
+        '200':
+          description: List of calendar events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCalendarEventResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags:
+        - Calendar
+      summary: Create calendar event
+      description: Admin only
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalendarEventPayload'
+      responses:
+        '200':
+          description: Calendar event created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarEventResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/calendar-events/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      tags:
+        - Calendar
+      summary: Get calendar event
+      description: Public
+      responses:
+        '200':
+          description: Calendar event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarEventResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+        - Calendar
+      summary: Update calendar event
+      description: Admin only. Full replacement - omitted optional fields are cleared.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalendarEventPayload'
+      responses:
+        '200':
+          description: Calendar event updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarEventResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+        - Calendar
+      summary: Delete calendar event
+      description: Admin only
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Calendar event deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     BearerAuth:
@@ -1048,14 +1166,15 @@ components:
       schema:
         type: integer
         default: 20
-      description: Items per page
+        maximum: 100
+      description: Items per page (max 100)
     OrderByParam:
       name: order_by
       in: query
       schema:
         type: string
         default: id
-      description: Field to order results by
+      description: Column to order results by (must be a field of the resource, otherwise 400)
     OrderDirParam:
       name: order_dir
       in: query
@@ -1098,6 +1217,75 @@ components:
             $ref: '#/components/schemas/ValidationErrorResponse'
 
   schemas:
+    PaginationInfo:
+      type: object
+      properties:
+        count:
+          type: integer
+        total_count:
+          type: integer
+        total_pages:
+          type: integer
+        current_page:
+          type: integer
+        next_page:
+          type: integer
+          nullable: true
+        prev_page:
+          type: integer
+          nullable: true
+        is_first_page:
+          type: boolean
+        is_last_page:
+          type: boolean
+        is_out_of_range_page:
+          type: boolean
+
+    CalendarEventPayload:
+      type: object
+      required:
+        - title
+        - date
+      properties:
+        title:
+          type: string
+        date:
+          type: string
+          format: date-time
+        description:
+          type: string
+          nullable: true
+
+    CalendarEventResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        date:
+          type: string
+          format: date-time
+        description:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    PaginatedCalendarEventResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarEventResponse'
+        pagination_info:
+          $ref: '#/components/schemas/PaginationInfo'
+
     ErrorResponse:
       type: object
       properties:
@@ -1153,8 +1341,8 @@ components:
           description: Desired username
         password:
           type: string
-          minLength: 6
-          description: Password (minimum 6 characters)
+          minLength: 8
+          description: Password (minimum 8 characters)
 
     VerifyEmailPayload:
       type: object
@@ -1199,21 +1387,19 @@ components:
           type: string
         password:
           type: string
-          minLength: 6
+          minLength: 8
         roles:
           type: array
           items:
-            type: object
-            properties:
-              id:
-                type: integer
-              name:
-                type: string
-                enum: [admin, user, organizer]
-          description: Roles to assign to the user
+            type: string
+            enum: [admin, user, organizer]
+          description: Roles to assign to the user (defaults to [user])
 
     UpdateUserPayload:
       type: object
+      required:
+        - email
+        - username
       properties:
         email:
           type: string
@@ -1222,7 +1408,14 @@ components:
           type: string
         password:
           type: string
-          minLength: 6
+          minLength: 8
+          description: New password; omit to keep the current one
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [admin, user, organizer]
+          description: Replaces the user's roles; omit to keep the current ones
 
     UserResponse:
       type: object
@@ -1251,12 +1444,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UserResponse'
-        total_count:
-          type: integer
-        page:
-          type: integer
-        limit:
-          type: integer
+        pagination_info:
+          $ref: '#/components/schemas/PaginationInfo'
 
     AthleteResponse:
       type: object
@@ -1286,12 +1475,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AthleteResponse'
-        total_count:
-          type: integer
-        page:
-          type: integer
-        limit:
-          type: integer
+        pagination_info:
+          $ref: '#/components/schemas/PaginationInfo'
 
     DisciplineResponse:
       type: object
@@ -1310,12 +1495,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DisciplineResponse'
-        total_count:
-          type: integer
-        page:
-          type: integer
-        limit:
-          type: integer
+        pagination_info:
+          $ref: '#/components/schemas/PaginationInfo'
 
     CreateEventPayload:
       type: object
@@ -1338,6 +1519,10 @@ components:
 
     UpdateEventPayload:
       type: object
+      description: Full replacement (PUT) - omitted optional fields are cleared
+      required:
+        - name
+        - deadline
       properties:
         name:
           type: string
@@ -1347,6 +1532,10 @@ components:
         deadline:
           type: string
           format: date-time
+        status:
+          type: string
+          enum: [draft, published]
+          description: Omit to keep the current status
 
     EventResponse:
       type: object
@@ -1382,12 +1571,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EventResponse'
-        total_count:
-          type: integer
-        page:
-          type: integer
-        limit:
-          type: integer
+        pagination_info:
+          $ref: '#/components/schemas/PaginationInfo'
 
     CreateQuestionPayload:
       type: object
@@ -1395,6 +1580,7 @@ components:
         - event_id
         - content
         - type
+        - points
       properties:
         event_id:
           type: integer
@@ -1405,15 +1591,23 @@ components:
           enum: [athlete, athletes_three, country, countries_three, numeric_value]
         correct_answer:
           type: object
-          description: Answer object varies based on type
+          nullable: true
+          description: Must be null on create
         points:
           type: integer
           minimum: 1
-          default: 1
 
     UpdateQuestionPayload:
       type: object
+      description: Full replacement (PUT). Setting correct_answer (re)grants points for all answers.
+      required:
+        - event_id
+        - content
+        - type
+        - points
       properties:
+        event_id:
+          type: integer
         content:
           type: string
         type:
@@ -1456,12 +1650,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/QuestionResponse'
-        total_count:
-          type: integer
-        page:
-          type: integer
-        limit:
-          type: integer
+        pagination_info:
+          $ref: '#/components/schemas/PaginationInfo'
 
     CreateAnswerPayload:
       type: object
@@ -1477,6 +1667,8 @@ components:
 
     UpdateAnswerPayload:
       type: object
+      required:
+        - content
       properties:
         content:
           type: object
@@ -1513,24 +1705,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AnswerResponse'
-        total_count:
-          type: integer
-        page:
-          type: integer
-        limit:
-          type: integer
+        pagination_info:
+          $ref: '#/components/schemas/PaginationInfo'
 
     RankingResponse:
       type: object
+      description: Users ordered by total_points descending
+      required: [user_id, username, total_points]
       properties:
-        position:
-          type: integer
         user_id:
           type: integer
-        total_points:
-          type: integer
+          description: ID of the user (matches the `sub` claim of the access token)
         username:
           type: string
+        total_points:
+          type: integer
 
     PaginatedRankingResponse:
       type: object
@@ -1539,12 +1728,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RankingResponse'
-        total_count:
-          type: integer
-        page:
-          type: integer
-        limit:
-          type: integer
+        pagination_info:
+          $ref: '#/components/schemas/PaginationInfo'
 
 tags:
   - name: Health
@@ -1565,3 +1750,5 @@ tags:
     description: User answers to quiz questions
   - name: Ranking
     description: User ranking and leaderboard
+  - name: Calendar
+    description: Athletics calendar (public read, admin write)

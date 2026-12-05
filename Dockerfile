@@ -1,6 +1,6 @@
 # Accept the Go version for the image to be set as a build argument.
-# Default to Go 1.22
-ARG GO_VERSION=1.22.1
+# Keep in sync with go.mod
+ARG GO_VERSION=1.25.3
 
 
 # First stage: build the executable.
@@ -18,6 +18,7 @@ WORKDIR /app
 # Fetch dependencies first; they are less susceptible to change on every build
 # and will therefore be cached for speeding up the next build
 COPY ./go.mod ./go.sum ./
+RUN go mod download
 
 # Import the code from the context.
 COPY ./ ./
