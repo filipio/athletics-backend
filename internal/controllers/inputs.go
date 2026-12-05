@@ -110,3 +110,17 @@ type UpdateUserInput struct {
 }
 
 func (in UpdateUserInput) Validate(*gorm.DB) error { return nil }
+
+type CalendarEventInput struct {
+	Title       string    `json:"title" validate:"required"`
+	Date        time.Time `json:"date" validate:"required"`
+	Description *string   `json:"description"`
+}
+
+func (in CalendarEventInput) Validate(*gorm.DB) error { return nil }
+
+func (in CalendarEventInput) Apply(m *models.CalendarEvent) {
+	m.Title = in.Title
+	m.Date = in.Date
+	m.Description = in.Description
+}
