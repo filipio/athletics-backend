@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log/slog"
 	"os"
 	"sync"
@@ -21,9 +22,12 @@ type InsertWorkerClient struct {
 	*river.Client[*sql.Tx]
 }
 
-func (c *InsertWorkerClient) InsertTx(tx *gorm.DB, args river.JobArgs) (*rivertype.JobInsertResult, error) {
-	ctx := context.Background() // for now new context is created for every job, will be changed as needed in future
-	sqlTx := tx.Statement.ConnPool.(*sql.Tx)
+// InsertTx enqueues a job within the gorm transaction tx, so the job only runs if the transaction commits
+func (c *InsertWorkerClient) InsertTx(ctx context.Context, tx *gorm.DB, args river.JobArgs) (*rivertype.JobInsertResult, error) {
+	sqlTx, ok := tx.Statement.ConnPool.(*sql.Tx)
+	if !ok {
+		return nil, errors.New("InsertTx must be called inside a transaction")
+	}
 	return c.Client.InsertTx(ctx, sqlTx, args, nil)
 }
 
@@ -58,7 +62,11 @@ func SetupWorkersClient(ctx context.Context, db *gorm.DB, appWorkers *river.Work
 			os.Exit(1)
 		}
 
-		gormSqlDb, _ := db.DB()
+		gormSqlDb, err := db.DB()
+		if err != nil {
+			slog.Error("error getting sql db from gorm: ", "error", err)
+			os.Exit(1)
+		}
 		gormRiverClient, err := river.NewClient(riverdatabasesql.New(gormSqlDb), &river.Config{
 			Workers: appWorkers,
 		})
@@ -68,7 +76,10 @@ func SetupWorkersClient(ctx context.Context, db *gorm.DB, appWorkers *river.Work
 		}
 
 		// starting workers goroutines to listen for jobs
-		executionClient.Start(ctx)
+		if err := executionClient.Start(ctx); err != nil {
+			slog.Error("error starting river execution client: ", "error", err)
+			os.Exit(1)
+		}
 
 		insertClient := &InsertWorkerClient{gormRiverClient}
 

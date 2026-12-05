@@ -2,26 +2,25 @@ package models
 
 import (
 	"time"
-
-	"github.com/google/uuid"
 )
 
-const PendingRegistrationExpirationHours = 24
+const PendingRegistrationExpiration = 24 * time.Hour
 
 type PendingRegistration struct {
 	AppModel
-	Email             string    `json:"email" validate:"required,email" gorm:"not null;index"`
-	Username          string    `json:"username" validate:"required" gorm:"not null"`
-	PasswordHash      string    `json:"-" gorm:"not null"`
-	VerificationToken string    `json:"-" gorm:"not null;index"`
-	ExpiresAt         time.Time `json:"expires_at" gorm:"not null;index"`
-	Verified          bool      `json:"verified" gorm:"not null;default:false"`
+	Email                 string    `json:"email" gorm:"not null;index"`
+	Username              string    `json:"username" gorm:"not null"`
+	PasswordHash          string    `json:"-" gorm:"not null"`
+	VerificationTokenHash string    `json:"-" gorm:"not null;uniqueIndex"` // sha256 of the token sent by email
+	ExpiresAt             time.Time `json:"expires_at" gorm:"not null;index"`
 }
 
-func (pr *PendingRegistration) GenerateVerificationToken() error {
-	pr.VerificationToken = uuid.New().String()
-	pr.ExpiresAt = time.Now().Add(time.Hour * PendingRegistrationExpirationHours)
-	return nil
+// GenerateVerificationToken sets the token hash and expiry, and returns the plain token to send by email
+func (pr *PendingRegistration) GenerateVerificationToken() string {
+	token := NewSecretToken()
+	pr.VerificationTokenHash = HashSecretToken(token)
+	pr.ExpiresAt = time.Now().Add(PendingRegistrationExpiration)
+	return token
 }
 
 func (pr PendingRegistration) IsExpired() bool {

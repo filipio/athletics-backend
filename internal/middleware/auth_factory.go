@@ -5,12 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/filipio/athletics-backend/pkg/config"
 	"github.com/filipio/athletics-backend/internal/models"
+	"github.com/filipio/athletics-backend/pkg/config"
 	"github.com/filipio/athletics-backend/pkg/httpio"
 	"github.com/golang-jwt/jwt/v5"
 	"gorm.io/gorm"
@@ -24,6 +23,7 @@ func NewAuthMiddleware(deps *config.Dependencies) *AuthMiddleware {
 	return &AuthMiddleware{deps: deps}
 }
 
+// admins pass every role check
 func (a *AuthMiddleware) AdminOnly(next httpio.HandlerWithError) httpio.HandlerWithError {
 	return a.authMiddleware(next, httpio.AdminRole)
 }
@@ -36,70 +36,53 @@ func (a *AuthMiddleware) OrganizerOnly(next httpio.HandlerWithError) httpio.Hand
 	return a.authMiddleware(next, httpio.OrganizerRole)
 }
 
+type accessClaims struct {
+	SessionID string
+	UserID    uint
+}
+
 func (a *AuthMiddleware) authMiddleware(next httpio.HandlerWithError, requiredRole string) httpio.HandlerWithError {
-	return httpio.HandlerWithError(func(w http.ResponseWriter, r *http.Request) error {
-		tokenString, extractionError := extractToken(r)
-		if extractionError != nil {
-			return extractionError
-		}
-
-		token, parsingError := parseToken(tokenString)
-		if parsingError != nil {
-			return httpio.JwtTokenParsingError{AppError: httpio.AppError{Message: parsingError.Error()}}
-		}
-
-		claims, ok := token.Claims.(jwt.MapClaims)
-		if !ok || !token.Valid {
-			return httpio.InvalidJwtClaimsError{}
-		}
-
-		if float64(time.Now().Unix()) > claims["exp"].(float64) {
-			return httpio.JwtTokenExpiredError{}
-		}
-
-		if !requiredRoleFound(claims, requiredRole) {
-			return httpio.ActionForbiddenError{}
-		}
-
-		// Validate session if session_id is present in claims
-		sessionID, hasSessionID := claims["session_id"].(string)
-		if hasSessionID && sessionID != "" {
-			db := a.deps.DB
-			var refreshToken models.RefreshToken
-			err := db.Where("session_id = ? AND revoked_at IS NULL AND expires_at > ?",
-				sessionID, time.Now()).First(&refreshToken).Error
-			if err != nil {
-				if errors.Is(err, gorm.ErrRecordNotFound) {
-					return httpio.SessionExpiredError{}
-				}
-				return err
-			}
-		}
-
-		clientContext, err := a.buildClientContext(r, claims)
+	return func(w http.ResponseWriter, r *http.Request) error {
+		tokenString, err := extractToken(r)
 		if err != nil {
 			return err
 		}
 
-		// Add session_id to context for logout functionality
-		if sessionID != "" {
-			clientContext = context.WithValue(clientContext, httpio.SessionIDContextKey, sessionID)
+		claims, err := parseToken(tokenString)
+		if err != nil {
+			return err
 		}
 
-		return next.ServeHTTP(w, r.WithContext(clientContext))
-	})
-}
+		// the session is revoked on logout, which invalidates its access tokens too
+		var session models.RefreshToken
+		err = a.deps.DB.Where("session_id = ? AND revoked_at IS NULL AND expires_at > ?", claims.SessionID, time.Now()).
+			First(&session).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return httpio.SessionExpiredError{}
+		}
+		if err != nil {
+			return err
+		}
 
-func (a *AuthMiddleware) buildClientContext(r *http.Request, claims jwt.MapClaims) (context.Context, error) {
-	userID := claims["sub"]
+		var user models.User
+		err = a.deps.DB.Preload("Roles").First(&user, session.UserID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) || user.ID != claims.UserID {
+			return httpio.UserNotFoundError{}
+		}
+		if err != nil {
+			return err
+		}
 
-	var user models.User
-	a.deps.DB.Preload("Roles").First(&user, userID)
-	if user.ID == 0 {
-		return nil, httpio.UserNotFoundError{}
+		// roles come from the database, so role changes apply immediately
+		if !user.HasRole(httpio.AdminRole) && !user.HasRole(requiredRole) {
+			return httpio.ActionForbiddenError{}
+		}
+
+		ctx := context.WithValue(r.Context(), httpio.UserContextKey, user)
+		ctx = context.WithValue(ctx, httpio.SessionIDContextKey, claims.SessionID)
+
+		return next(w, r.WithContext(ctx))
 	}
-
-	return context.WithValue(r.Context(), httpio.UserContextKey, user), nil
 }
 
 func extractToken(r *http.Request) (string, error) {
@@ -108,38 +91,31 @@ func extractToken(r *http.Request) (string, error) {
 		return "", httpio.AuthHeaderMissingError{}
 	}
 
-	parts := strings.Split(authHeader, " ")
-	if len(parts) != 2 || strings.ToLower(parts[0]) != "bearer" {
+	scheme, token, found := strings.Cut(authHeader, " ")
+	if !found || !strings.EqualFold(scheme, "bearer") || token == "" {
 		return "", httpio.InvalidAuthHeaderError{}
 	}
 
-	return parts[1], nil
+	return token, nil
 }
 
-func parseToken(tokenString string) (*jwt.Token, error) {
-	return jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, errors.New("unexpected jwt signing method")
-		}
-
+func parseToken(tokenString string) (*accessClaims, error) {
+	claims := jwt.MapClaims{}
+	_, err := jwt.ParseWithClaims(tokenString, claims, func(*jwt.Token) (any, error) {
 		return []byte(os.Getenv("JWT_SIGNING_SECRET")), nil
-	})
-}
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired())
 
-func requiredRoleFound(claims jwt.MapClaims, requiredRole string) bool {
-	userRolesInterface, ok := claims["roles"].([]interface{})
-	if !ok || userRolesInterface == nil {
-		return false
+	if errors.Is(err, jwt.ErrTokenExpired) {
+		return nil, httpio.JwtTokenExpiredError{}
+	}
+	if err != nil {
+		return nil, httpio.JwtTokenParsingError{AppError: httpio.AppError{Message: err.Error()}}
+	}
+	sessionID, _ := claims["session_id"].(string)
+	userID, _ := claims["sub"].(float64)
+	if sessionID == "" || userID <= 0 {
+		return nil, httpio.InvalidJwtClaimsError{}
 	}
 
-	userRoles := make([]string, len(userRolesInterface))
-	for i, v := range userRolesInterface {
-		userRoles[i] = v.(string)
-	}
-
-	if slices.Contains(userRoles, httpio.AdminRole) {
-		return true
-	}
-
-	return slices.Contains(userRoles, requiredRole)
+	return &accessClaims{SessionID: sessionID, UserID: uint(userID)}, nil
 }

@@ -8,10 +8,6 @@ func (e AppError) Error() string {
 	return e.Message
 }
 
-type InternalError struct {
-	AppError
-}
-
 type LoginError struct {
 	AppError
 }
@@ -48,13 +44,13 @@ type JwtTokenParsingError struct {
 	AppError
 }
 
-type InvalidUserError struct {
-	AppError
-}
-
 type AppValidationError struct {
 	AppError
 	FieldPath string
+}
+
+type InvalidJSONError struct {
+	AppError
 }
 
 type EmailAlreadyExistsError struct {
@@ -64,6 +60,10 @@ type EmailAlreadyExistsError struct {
 type EmailVerificationRateLimitError struct {
 	AppError
 	BlockedUntil *string
+}
+
+type TooManyRequestsError struct {
+	AppError
 }
 
 type InvalidVerificationTokenError struct {
@@ -76,10 +76,6 @@ type EmailSendError struct {
 }
 
 type InvalidRefreshTokenError struct {
-	AppError
-}
-
-type RefreshTokenExpiredError struct {
 	AppError
 }
 

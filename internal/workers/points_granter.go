@@ -1,17 +1,21 @@
 package workers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
-	"reflect"
 	"time"
 
-	"github.com/filipio/athletics-backend/pkg/config"
 	"github.com/filipio/athletics-backend/internal/models"
 	args "github.com/filipio/athletics-backend/internal/workers/args"
+	"github.com/filipio/athletics-backend/pkg/config"
 	"github.com/riverqueue/river"
+	"gorm.io/gorm"
 )
+
+const numericAnswerEpsilon = 0.001
 
 type PointsGranterWorker struct {
 	river.WorkerDefaults[args.PointsGranterArgs]
@@ -22,55 +26,62 @@ func NewPointsGranterWorker(deps *config.Dependencies) *PointsGranterWorker {
 	return &PointsGranterWorker{deps: deps}
 }
 
+// Work grants points for all answers of a question once its correct answer is known
 func (w *PointsGranterWorker) Work(ctx context.Context, job *river.Job[args.PointsGranterArgs]) error {
-	db := w.deps.DB
-	questionId := job.Args.QuestionID
+	db := w.deps.DB.WithContext(ctx)
 
 	var question models.Question
-	db.First(&question, questionId)
-	if question.ID == 0 {
+	err := db.First(&question, job.Args.QuestionID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil
+	}
+	if err != nil {
+		return err
 	}
 
 	if question.CorrectAnswer == nil {
 		return nil
 	}
 
-	var answers []models.Answer
-	db.Where("question_id = ?", questionId).Find(&answers)
+	return db.Transaction(func(tx *gorm.DB) error {
+		var answers []models.Answer
+		if err := tx.Where("question_id = ?", question.ID).Find(&answers).Error; err != nil {
+			return err
+		}
 
-	correctAnswer := question.CorrectAnswer
-	updateMap := map[string]interface{}{
-		"points_granted_at": time.Now().UTC(),
-	}
-
-	// iterate over answers
-	for _, answer := range answers {
-		isCorrect := false
-
-		if question.Type == "numeric_value" {
-			// Special handling for float comparison with epsilon tolerance
-			var answerContent models.NumericValueAnswer
-			var correctContent models.NumericValueAnswer
-
-			if err := json.Unmarshal(answer.Content.JSON, &answerContent); err == nil {
-				if err := json.Unmarshal(correctAnswer.JSON, &correctContent); err == nil {
-					const epsilon = 0.001
-					isCorrect = math.Abs(answerContent.Value-correctContent.Value) < epsilon
-				}
+		grantedAt := time.Now().UTC()
+		for _, answer := range answers {
+			var points uint
+			if isCorrect(question, answer) {
+				points = question.Points
 			}
-		} else {
-			// Existing exact match comparison for other types
-			isCorrect = reflect.DeepEqual(answer.Content.JSON, correctAnswer.JSON)
+
+			err := tx.Model(&answer).Updates(map[string]any{
+				"points":            points,
+				"points_granted_at": grantedAt,
+			}).Error
+			if err != nil {
+				return err
+			}
 		}
 
-		if isCorrect {
-			updateMap["points"] = question.Points
-		} else {
-			updateMap["points"] = 0
-		}
-		db.Model(&answer).Updates(updateMap)
+		return nil
+	})
+}
+
+func isCorrect(question models.Question, answer models.Answer) bool {
+	if question.Type != "numeric_value" {
+		// both values are read from jsonb columns, so their encoding is normalized
+		return bytes.Equal(answer.Content.JSON, question.CorrectAnswer.JSON)
 	}
 
-	return nil
+	var given, correct models.NumericValueAnswer
+	if json.Unmarshal(answer.Content.JSON, &given) != nil || json.Unmarshal(question.CorrectAnswer.JSON, &correct) != nil {
+		return false
+	}
+	if given.Value == nil || correct.Value == nil {
+		return false
+	}
+
+	return math.Abs(*given.Value-*correct.Value) < numericAnswerEpsilon
 }

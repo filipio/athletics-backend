@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/filipio/athletics-backend/pkg/httpio"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
@@ -18,41 +19,43 @@ type Athlete struct {
 	Disciplines []Discipline    `json:"disciplines" gorm:"many2many:athletes_disciplines;constraint:OnDelete:CASCADE"`
 }
 
-func (m Athlete) GetAllQuery(db *gorm.DB, r *http.Request) *gorm.DB {
+func (m Athlete) GetAllQuery(db *gorm.DB, r *http.Request) (*gorm.DB, error) {
+	db, err := byIds(db, r)
+	if err != nil {
+		return nil, err
+	}
 	db = db.Preload("Disciplines")
-	db = getByIds(db, r)
 
 	queryParams := r.URL.Query()
 
 	if queryParams.Has("search") {
-		searchTerm := "%" + strings.ToLower(queryParams.Get("search")) + "%"
-		db = db.Where("first_name || ' ' || last_name LIKE ? OR last_name || ' ' || first_name LIKE ?", searchTerm, searchTerm)
+		// expressions match the trigram indexes on athletes
+		searchTerm := "%" + queryParams.Get("search") + "%"
+		db = db.Where("first_name || ' ' || last_name ILIKE ? OR last_name || ' ' || first_name ILIKE ?", searchTerm, searchTerm)
 	}
 
-	if queryParams.Has("discipline_ids") {
-		disciplineIds := strings.Split(queryParams.Get("discipline_ids"), ",")
-
-		db = db.Joins("JOIN athletes_disciplines ON athletes_disciplines.athlete_id = athletes.id").
-			Where("athletes_disciplines.discipline_id IN (?)", disciplineIds)
+	disciplineIds, err := httpio.IntListQueryValue(r, "discipline_ids")
+	if err != nil {
+		return nil, err
+	}
+	if disciplineIds != nil {
+		withDisciplines := newQuery(db).Table("athletes_disciplines").Select("athlete_id").Where("discipline_id IN ?", disciplineIds)
+		db = db.Where("athletes.id IN (?)", withDisciplines)
 	}
 
 	if queryParams.Has("country") {
-		country := strings.ToUpper(queryParams.Get("country"))
-		db = db.Where("country = ?", country)
+		db = db.Where("country = ?", strings.ToUpper(queryParams.Get("country")))
 	}
 
 	if queryParams.Has("gender") {
-		gender := strings.ToLower(queryParams.Get("gender"))
-		db = db.Where("gender = ?", gender)
+		db = db.Where("gender = ?", strings.ToLower(queryParams.Get("gender")))
 	}
 
-	return db
+	return db, nil
 }
 
 func (m Athlete) GetQuery(db *gorm.DB, r *http.Request) *gorm.DB {
-	db = db.Preload("Disciplines")
-	db = GetByIdQuery(db, r)
-	return db
+	return GetByIdQuery(db.Preload("Disciplines"), r)
 }
 
 type AthleteResponse struct {
