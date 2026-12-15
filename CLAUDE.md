@@ -38,14 +38,14 @@ migrations/               Atlas migrations (+ atlas.sum)
 ## Architecture
 
 ### Request flow
-`routes.go` → `ErrorsMiddleware` → auth middleware (`AdminOnly` / `UserOnly` / `OrganizerOnly`) → controller → GORM.
+`routes.go` → `ErrorsMiddleware` → auth middleware (`AdminOnly` / `UserOnly` / `OrganizerOnly` / `EditorOnly`) → controller → GORM. Public routes have no auth middleware, so there is no user in the request context.
 Global middleware (outer → inner): logging → recover → body limit (1 MB) → `/users/me` marker → CORS → mux.
 
 Dependencies (`*config.Dependencies`: `DB`, `Workers`, `EmailSender`) are passed to controllers and middleware constructors — there is no DB in the request context.
 
 ### Controllers
 - Handlers have type `httpio.HandlerWithError` and return errors; `ErrorsMiddleware` maps known error types (`pkg/httpio/errors.go`) to JSON responses. Unknown errors become a generic 500 and are logged — never put internals in responses.
-- **Generic CRUD** (`generic_crud.go`): `GetAll[M]`, `Get[M]`, `Delete[M]`, `Create[M, Input]`, `Update[M, Input]`.
+- **Generic CRUD** (`generic_crud.go`): `GetAll[M]` (paginated), `List[M]` (everything as `{data}`, for small collections the web app shows as a whole: calendar, broadcasts, venues), `Get[M]`, `Delete[M]`, `Create[M, Input]`, `Update[M, Input]`.
 - **Never decode requests into models.** Each create/update has a payload struct in `inputs.go` with validator tags, a `Validate(db)` method and an `Apply(*Model)` method that copies the allowed fields. Associations are omitted on save.
 - `Update` is a full replacement (PUT): it loads the record via the model's `GetQuery`, applies the input and saves.
 - Payloads are decoded with `httpio.DecodeAndValidate[T](r, db)` (struct tags, then `Validate`).
@@ -55,6 +55,8 @@ Dependencies (`*config.Dependencies`: `DB`, `Workers`, `EmailSender`) are passed
 - Implement `httpio.DbModel`: `GetAllQuery(db, r) (*gorm.DB, error)` for list filters, `GetQuery(db, r)` for single records (also used by update/delete, so visibility rules apply there too), `BuildResponse()`.
 - Qualify columns with the table name in filters (`answers.user_id`), queries may join.
 - Use `newQuery(db)` for subqueries and `httpio.IntListQueryValue` for `?ids=1,2` style params.
+- Slugs: `models.Slugify` (must match `slugify()` in the web app) + `models.UniqueSlug`; assigned in `BeforeCreate` hooks (calendar events, venues) or `News.AssignSlug`.
+- Calendar dates use `models.Date` (`date` column, `YYYY-MM-DD` in JSON).
 - Pagination: `page_no`, `per_page` (max 100), `order_by` (validated against model columns by `models.OrderColumn`, never concatenate user input into SQL), `order_dir` (`asc`/`desc`). Response: `{data, pagination_info}`.
 
 ### Auth
@@ -66,12 +68,17 @@ Dependencies (`*config.Dependencies`: `DB`, `Workers`, `EmailSender`) are passed
 - Rate limits (in memory, per IP): login/refresh/verify 30/min, registration 10/15min. Set `TRUST_PROXY=true` behind a reverse proxy.
 
 ### Domain
-- **Typer**: events (draft/published, deadline) → questions (type decides answer shape, see `models/answer.go`) → answers.
+- **Typer**: events (model `TyperEvent`, table `typer_events`; the API paths and JSON still say `events` / `event_id`) (draft/published, deadline) → questions (type decides answer shape, see `models/answer.go`) → answers.
   - Users see published events and their questions only; answers of other users become visible after the event deadline.
   - Answers can be created/changed only while the event is open and before points are granted.
   - Updating a question enqueues `PointsGranterWorker`, which grants points once `correct_answer` is set.
-- **Calendar**: `calendar_events` (title, date, description). Public read with `from`/`to` filters, admin write. Schema is provisional.
-- Roles: `admin`, `organizer` (manages typer), `user`.
+- **Calendar** (`/calendar`): `calendar_events` with slug (name + year, assigned once), start/end dates, category, environment, tier, links, `lekko_competition_slugs` (text array, no FK: lekko.space is another database). Public read with `from`/`to`/`category`/`environment`/`tier` filters, editor write. `{id}` in the path is the numeric id or the slug.
+- **Broadcasts**: belong to a calendar event (`POST /calendar/{id}/broadcasts`, deleted with it), returned in `GET /calendar/{id}` and listed by `GET /broadcasts` (`from`/`to` are Polish calendar dates, needs tzdata).
+- **Venues**: editorial pages of stadiums; slug from the name, assigned once. Public read (by slug), editor write (by id).
+- **News**: draft/published posts. Public: `GET /news` (published, no `content`) and `GET /news/{slug}`; editors: `/admin/news` (drafts included) and writes under `/news/{id}`. The slug follows the title until the first publish, then it is stable. `author_id` is the creating user, `author_name` the byline.
+- **Athletes**: `wa_id` (World Athletics id, nullable, unique) is the key of `POST /admin/athletes/import` (admin only, upsert with per-row errors).
+- `GET /sitemap`: slugs + `updated_at` of published news, calendar events and venues.
+- Roles: `admin`, `organizer` (manages typer), `editor` (manages news, calendar, broadcasts, venues), `user`. Roles are not hierarchical (only admins pass every check): an editor who should use the typer needs the `user` role too.
 
 ### Background jobs (River)
 1. Args in `internal/workers/args/` (`Kind()` must be unique).
@@ -81,13 +88,14 @@ Dependencies (`*config.Dependencies`: `DB`, `Workers`, `EmailSender`) are passed
 
 ## Adding things
 
-**Model + CRUD**: model in `internal/models/`, payload in `controllers/inputs.go`, routes in `routes.go`, migration via `atlas migrate diff` (if diff fails on River tables, write the SQL by hand and run `atlas migrate hash`), integration test in `test/integration/`.
+**Model + CRUD**: model in `internal/models/`, payload in `controllers/inputs.go`, routes in `routes.go`, migration via `atlas migrate diff` (if diff fails on River tables, write the SQL by hand and run `atlas migrate hash`; renames and data changes are always written by hand), integration test in `test/integration/`.
 
 **Route**: add to `routes.go` with the right auth wrapper. Paths under `/users/me` automatically restrict models to the current user.
 
 ## Testing
-- `TestMain` (`test/integration/setup_server_test.go`) starts the server with `.env.test` and logs in as the seeded admin. HTTP helpers (`Get`, `Post`, `Put`, `Delete` as admin, `executeHttpWithToken`, `executeHttpAnonymous`, `loginAs`, `createUser`) live in `helpers_test.go` / `user_test.go`.
+- `TestMain` (`test/integration/setup_server_test.go`) starts the server with `.env.test` and logs in as the seeded admin. HTTP helpers (`Get`, `Post`, `Put`, `Delete` as admin, `executeHttpWithToken`, `executeHttpAnonymous`, `loginAs`, `createUser`, `tokenFor` / `editorToken` / `userToken` / `organizerToken`, `expectStatus`) live in `helpers_test.go` / `user_test.go`.
 - Tests share one database; clean what you rely on with `cleanTables(&models.X{})`.
+- Logins are rate limited (30/min), so tests reuse tokens through `tokenFor` instead of logging in again.
 
 ## Environment variables
 See `.env.sample`. Required: `PORT`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_PORT`, `DB_URL` (River), `JWT_SIGNING_SECRET` (server refuses to start without it), `RESEND_API_KEY`. Admin seed: `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_USERNAME`. Optional: `APP_ENV=prod` (skip `.env`, quieter SQL logs), `LOG_PATH` (prod log dir, stdout otherwise), `CORS_ALLOWED_ORIGINS` (comma separated, default `http://localhost:3000`), `DB_SSLMODE` (default `prefer`), `TRUST_PROXY`.

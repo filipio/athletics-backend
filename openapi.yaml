@@ -1027,42 +1027,302 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
-  /api/v1/calendar-events:
+  /api/v1/news:
+    get:
+      tags:
+        - News
+      summary: List published posts
+      description: Public. Published posts without content, newest first.
+      parameters:
+        - name: page_no
+          in: query
+          schema:
+            type: string
+          description: Page number (default 1)
+        - name: per_page
+          in: query
+          schema:
+            type: string
+          description: Page size (default 20, max 100)
+        - name: category
+          in: query
+          schema:
+            type: string
+          description: Section id, e.g. zapowiedz
+      responses:
+        '200':
+          description: Page of posts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedNewsResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags:
+        - News
+      summary: Create post
+      description: Editor or admin. Creates a draft, the slug is derived from the title. author_name defaults to the username of the creator.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewsPayload'
+      responses:
+        '200':
+          description: Post created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/news/{slug}:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Slug of the post
+    get:
+      tags:
+        - News
+      summary: Get published post by slug
+      description: Public. Drafts are not found.
+      responses:
+        '200':
+          description: Post
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/news/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Id of the post
+    put:
+      tags:
+        - News
+      summary: Update post
+      description: Editor or admin. Full replacement of the editable fields. The slug follows the title until the first publish and is stable afterwards.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewsPayload'
+      responses:
+        '200':
+          description: Post updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+        - News
+      summary: Delete post
+      description: Editor or admin.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Post deleted (empty object)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/news/{id}/publish:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Id of the post
+    post:
+      tags:
+        - News
+      summary: Publish post
+      description: Editor or admin. Idempotent. published_at is set on the first publish.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Post
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/news/{id}/unpublish:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Id of the post
+    post:
+      tags:
+        - News
+      summary: Unpublish post
+      description: Editor or admin. Idempotent. published_at and the slug are kept.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Post
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/admin/news:
+    get:
+      tags:
+        - News
+      summary: List all posts
+      description: Editor or admin. Drafts included (first), without content.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page_no
+          in: query
+          schema:
+            type: string
+          description: Page number (default 1)
+        - name: per_page
+          in: query
+          schema:
+            type: string
+          description: Page size (default 20, max 100)
+        - name: status
+          in: query
+          schema:
+            type: string
+          description: draft or published
+        - name: category
+          in: query
+          schema:
+            type: string
+          description: Section id
+      responses:
+        '200':
+          description: Page of posts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedNewsResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/admin/news/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Id of the post
+    get:
+      tags:
+        - News
+      summary: Get post by id
+      description: Editor or admin. Drafts included.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Post
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/calendar:
     get:
       tags:
         - Calendar
       summary: List calendar events
-      description: Public. Filter by date range with from/to (inclusive).
+      description: Public. Not paginated, ordered by start_date. from/to select the meetings overlapping the range.
       parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
-        - $ref: '#/components/parameters/OrderByParam'
-        - $ref: '#/components/parameters/OrderDirParam'
-        - $ref: '#/components/parameters/IdsParam'
         - name: from
           in: query
           schema:
             type: string
-          description: Start date (YYYY-MM-DD or RFC3339)
+          description: First day (YYYY-MM-DD, inclusive)
         - name: to
           in: query
           schema:
             type: string
-          description: End date (YYYY-MM-DD includes the whole day, or RFC3339)
+          description: Last day (YYYY-MM-DD, inclusive)
+        - name: category
+          in: query
+          schema:
+            type: string
+          description: Category filter
+        - name: environment
+          in: query
+          schema:
+            type: string
+          description: indoor or outdoor
+        - name: tier
+          in: query
+          schema:
+            type: string
+          description: Tier filter
       responses:
         '200':
-          description: List of calendar events
+          description: All matching meetings
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginatedCalendarEventResponse'
+                $ref: '#/components/schemas/CalendarEventListResponse'
         '400':
           $ref: '#/components/responses/ValidationError'
     post:
       tags:
         - Calendar
       summary: Create calendar event
-      description: Admin only
+      description: Editor or admin. The slug is derived from the name and the year of start_date.
       security:
         - BearerAuth: []
       requestBody:
@@ -1083,32 +1343,33 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
-  /api/v1/calendar-events/{id}:
+  /api/v1/calendar/{id}:
     parameters:
       - name: id
         in: path
         required: true
         schema:
-          type: integer
+          type: string
+        description: Numeric id or slug of the calendar event
     get:
       tags:
         - Calendar
       summary: Get calendar event
-      description: Public
+      description: Public. Includes the broadcasts of the meeting.
       responses:
         '200':
           description: Calendar event
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CalendarEventResponse'
+                $ref: '#/components/schemas/CalendarEventDetailsResponse'
         '404':
           $ref: '#/components/responses/NotFound'
     put:
       tags:
         - Calendar
       summary: Update calendar event
-      description: Admin only. Full replacement - omitted optional fields are cleared.
+      description: Editor or admin. Full replacement - omitted optional fields are cleared (description is kept when omitted). The slug does not change.
       security:
         - BearerAuth: []
       requestBody:
@@ -1134,16 +1395,282 @@ paths:
       tags:
         - Calendar
       summary: Delete calendar event
-      description: Admin only
+      description: Editor or admin. Deletes its broadcasts, posts linked to it lose the link.
       security:
         - BearerAuth: []
       responses:
         '200':
-          description: Calendar event deleted
+          description: Calendar event deleted (empty object)
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /api/v1/calendar/{id}/broadcasts:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Numeric id or slug of the calendar event
+    post:
+      tags:
+        - Broadcasts
+      summary: Add broadcast to a calendar event
+      description: Editor or admin.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BroadcastPayload'
+      responses:
+        '200':
+          description: Broadcast created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BroadcastResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/broadcasts:
+    get:
+      tags:
+        - Broadcasts
+      summary: List broadcasts
+      description: Public. Not paginated, ordered by starts_at, each with the basic data of its meeting.
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+          description: First day (YYYY-MM-DD, Polish calendar date) or RFC3339 datetime, inclusive
+        - name: to
+          in: query
+          schema:
+            type: string
+          description: Last day (YYYY-MM-DD, Polish calendar date, whole day) or RFC3339 datetime, inclusive
+        - name: calendar_event_id
+          in: query
+          schema:
+            type: string
+          description: Broadcasts of one meeting
+      responses:
+        '200':
+          description: All matching broadcasts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BroadcastListResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/broadcasts/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Id of the broadcast
+    put:
+      tags:
+        - Broadcasts
+      summary: Update broadcast
+      description: Editor or admin. Full replacement, the meeting can not be changed.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BroadcastPayload'
+      responses:
+        '200':
+          description: Broadcast updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BroadcastResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+        - Broadcasts
+      summary: Delete broadcast
+      description: Editor or admin.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Broadcast deleted (empty object)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/venues:
+    get:
+      tags:
+        - Venues
+      summary: List venues
+      description: Public. Not paginated, ordered by name, without descriptions.
+      responses:
+        '200':
+          description: All venues
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueListResponse'
+    post:
+      tags:
+        - Venues
+      summary: Create venue
+      description: Editor or admin. The slug is derived from the name.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VenuePayload'
+      responses:
+        '200':
+          description: Venue created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/venues/{slug}:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Slug of the venue
+    get:
+      tags:
+        - Venues
+      summary: Get venue by slug
+      description: Public.
+      responses:
+        '200':
+          description: Venue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/venues/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: Id of the venue
+    put:
+      tags:
+        - Venues
+      summary: Update venue
+      description: Editor or admin. Full replacement. The slug does not change.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VenuePayload'
+      responses:
+        '200':
+          description: Venue updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+        - Venues
+      summary: Delete venue
+      description: Editor or admin.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Venue deleted (empty object)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/sitemap:
+    get:
+      tags:
+        - Helpers
+      summary: Slugs for the sitemap
+      description: Public. Slugs and updated_at of published posts, calendar events and venues.
+      responses:
+        '200':
+          description: Sitemap entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SitemapResponse'
+
+  /api/v1/admin/athletes/import:
+    post:
+      tags:
+        - Athletes
+      summary: Import athletes
+      description: Admin only. Creates or updates athletes by wa_id. The body is an array of athletes or an object with the array under "athletes". Invalid rows are skipped and reported, the other rows are imported.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AthleteImportPayload'
+      responses:
+        '200':
+          description: Import summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteImportResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
 components:
   securitySchemes:
@@ -1241,50 +1768,581 @@ components:
         is_out_of_range_page:
           type: boolean
 
-    CalendarEventPayload:
+    NewsPayload:
       type: object
       required:
         - title
-        - date
+        - content
       properties:
         title:
           type: string
-        date:
+        excerpt:
           type: string
-          format: date-time
-        description:
+        content:
+          type: string
+        image_url:
           type: string
           nullable: true
+        category:
+          type: string
+          enum: [podsumowanie, zapowiedz, wywiad, rozmowa, felieton, transmisje, gra, ksiazka, film, inne]
+          default: inne
+        author_name:
+          type: string
+          description: Byline; empty means the username of the creator
+        calendar_event_id:
+          type: integer
+          nullable: true
+          description: Calendar event the post is about
 
-    CalendarEventResponse:
+    NewsListItem:
       type: object
       properties:
         id:
           type: integer
-        title:
-          type: string
-        date:
-          type: string
-          format: date-time
-        description:
-          type: string
-          nullable: true
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: string
+        image_url:
+          type: string
+          nullable: true
+        category:
+          type: string
+          enum: [podsumowanie, zapowiedz, wywiad, rozmowa, felieton, transmisje, gra, ksiazka, film, inne]
+        status:
+          type: string
+          enum: [draft, published]
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set on the first publish
+        author_name:
+          type: string
+        calendar_event_id:
+          type: integer
+          nullable: true
 
-    PaginatedCalendarEventResponse:
+    NewsResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: string
+        image_url:
+          type: string
+          nullable: true
+        category:
+          type: string
+          enum: [podsumowanie, zapowiedz, wywiad, rozmowa, felieton, transmisje, gra, ksiazka, film, inne]
+        status:
+          type: string
+          enum: [draft, published]
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set on the first publish
+        author_name:
+          type: string
+        calendar_event_id:
+          type: integer
+          nullable: true
+        content:
+          type: string
+
+    PaginatedNewsResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsListItem'
+        pagination_info:
+          $ref: '#/components/schemas/PaginationInfo'
+
+    CalendarEventPayload:
+      type: object
+      required:
+        - name
+        - start_date
+        - location
+      properties:
+        name:
+          type: string
+        start_date:
+          type: string
+          format: date
+          example: '2027-08-22'
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        location:
+          type: string
+        country:
+          type: string
+          nullable: true
+        category:
+          type: string
+          enum: [championship, meeting, road, cross_country, race_walk, other]
+          default: other
+        environment:
+          type: string
+          enum: [indoor, outdoor]
+          nullable: true
+        tier:
+          type: string
+          nullable: true
+          description: Identifier of the competition class, e.g. diamond_league (lowercase letters, digits, underscores)
+        details_url:
+          type: string
+          nullable: true
+        results_url:
+          type: string
+          nullable: true
+        lekko_competition_slugs:
+          type: array
+          items:
+            type: string
+        medal_note:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+          description: Legacy field, not used by the web app
+
+    CalendarEventResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        slug:
+          type: string
+        name:
+          type: string
+        start_date:
+          type: string
+          format: date
+          example: '2027-08-22'
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        location:
+          type: string
+        country:
+          type: string
+          nullable: true
+        category:
+          type: string
+          enum: [championship, meeting, road, cross_country, race_walk, other]
+          default: other
+        environment:
+          type: string
+          enum: [indoor, outdoor]
+          nullable: true
+        tier:
+          type: string
+          nullable: true
+          description: Identifier of the competition class, e.g. diamond_league (lowercase letters, digits, underscores)
+        details_url:
+          type: string
+          nullable: true
+        results_url:
+          type: string
+          nullable: true
+        lekko_competition_slugs:
+          type: array
+          items:
+            type: string
+        medal_note:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+          description: Legacy field, not used by the web app
+
+    CalendarEventDetailsResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        slug:
+          type: string
+        name:
+          type: string
+        start_date:
+          type: string
+          format: date
+          example: '2027-08-22'
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        location:
+          type: string
+        country:
+          type: string
+          nullable: true
+        category:
+          type: string
+          enum: [championship, meeting, road, cross_country, race_walk, other]
+          default: other
+        environment:
+          type: string
+          enum: [indoor, outdoor]
+          nullable: true
+        tier:
+          type: string
+          nullable: true
+          description: Identifier of the competition class, e.g. diamond_league (lowercase letters, digits, underscores)
+        details_url:
+          type: string
+          nullable: true
+        results_url:
+          type: string
+          nullable: true
+        lekko_competition_slugs:
+          type: array
+          items:
+            type: string
+        medal_note:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+          description: Legacy field, not used by the web app
+        broadcasts:
+          type: array
+          items:
+            $ref: '#/components/schemas/BroadcastResponse'
+
+    CalendarEventListResponse:
       type: object
       properties:
         data:
           type: array
           items:
             $ref: '#/components/schemas/CalendarEventResponse'
-        pagination_info:
-          $ref: '#/components/schemas/PaginationInfo'
+
+    BroadcastPayload:
+      type: object
+      required:
+        - channel
+        - starts_at
+      properties:
+        channel:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+        url:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+
+    BroadcastResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        calendar_event_id:
+          type: integer
+        channel:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+        url:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+
+    BroadcastEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+        slug:
+          type: string
+        name:
+          type: string
+        location:
+          type: string
+
+    BroadcastWithEventResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        calendar_event_id:
+          type: integer
+        channel:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+        url:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        event:
+          $ref: '#/components/schemas/BroadcastEvent'
+
+    BroadcastListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/BroadcastWithEventResponse'
+
+    VenuePayload:
+      type: object
+      required:
+        - name
+        - city
+      properties:
+        name:
+          type: string
+        city:
+          type: string
+        description:
+          type: string
+        photo_url:
+          type: string
+          nullable: true
+        photo_author:
+          type: string
+          nullable: true
+        photo_licence:
+          type: string
+          nullable: true
+        lekko_city:
+          type: string
+          nullable: true
+          description: Name of the city in lekko.space
+
+    VenueListItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        slug:
+          type: string
+        name:
+          type: string
+        city:
+          type: string
+        photo_url:
+          type: string
+          nullable: true
+        photo_author:
+          type: string
+          nullable: true
+        photo_licence:
+          type: string
+          nullable: true
+        lekko_city:
+          type: string
+          nullable: true
+          description: Name of the city in lekko.space
+
+    VenueResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        slug:
+          type: string
+        name:
+          type: string
+        city:
+          type: string
+        description:
+          type: string
+        photo_url:
+          type: string
+          nullable: true
+        photo_author:
+          type: string
+          nullable: true
+        photo_licence:
+          type: string
+          nullable: true
+        lekko_city:
+          type: string
+          nullable: true
+          description: Name of the city in lekko.space
+
+    VenueListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/VenueListItem'
+
+    SitemapEntry:
+      type: object
+      properties:
+        slug:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+
+    SitemapResponse:
+      type: object
+      properties:
+        news:
+          type: array
+          items:
+            $ref: '#/components/schemas/SitemapEntry'
+        calendar:
+          type: array
+          items:
+            $ref: '#/components/schemas/SitemapEntry'
+        venues:
+          type: array
+          items:
+            $ref: '#/components/schemas/SitemapEntry'
+
+    AthleteImportRow:
+      type: object
+      required:
+        - wa_id
+        - country
+        - gender
+      properties:
+        wa_id:
+          type: string
+        first_name:
+          type: string
+        last_name:
+          type: string
+        country:
+          type: string
+        gender:
+          type: string
+          enum: [M, F]
+        disciplines:
+          type: array
+          items:
+            type: string
+
+    AthleteImportPayload:
+      type: object
+      required:
+        - athletes
+      properties:
+        athletes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AthleteImportRow'
+
+    AthleteImportError:
+      type: object
+      properties:
+        index:
+          type: integer
+          description: Position of the row in the request
+        wa_id:
+          type: string
+        error:
+          type: string
+
+    AthleteImportResponse:
+      type: object
+      properties:
+        created:
+          type: integer
+        updated:
+          type: integer
+        skipped:
+          type: integer
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/AthleteImportError'
 
     ErrorResponse:
       type: object
@@ -1392,7 +2450,7 @@ components:
           type: array
           items:
             type: string
-            enum: [admin, user, organizer]
+            enum: [admin, user, organizer, editor]
           description: Roles to assign to the user (defaults to [user])
 
     UpdateUserPayload:
@@ -1414,7 +2472,7 @@ components:
           type: array
           items:
             type: string
-            enum: [admin, user, organizer]
+            enum: [admin, user, organizer, editor]
           description: Replaces the user's roles; omit to keep the current ones
 
     UserResponse:
@@ -1751,4 +2809,12 @@ tags:
   - name: Ranking
     description: User ranking and leaderboard
   - name: Calendar
-    description: Athletics calendar (public read, admin write)
+    description: Athletics calendar (public read, editor write)
+  - name: News
+    description: News posts (public read of published posts, editor write)
+  - name: Broadcasts
+    description: Broadcasts of calendar events (public read, editor write)
+  - name: Venues
+    description: Stadiums and halls (public read, editor write)
+  - name: Helpers
+    description: Helper endpoints for the web app
