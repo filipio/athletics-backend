@@ -162,14 +162,35 @@ func buildImportedAthlete(row AthleteImportRow, disciplinesByName map[string]mod
 	return athlete, disciplines, nil
 }
 
-// upsertAthlete returns true when the athlete was created, false when an existing one (same wa_id) was updated.
+// findImportedAthlete returns the stored athlete with the same wa_id. Athletes added before imports existed
+// have no wa_id: one of them is adopted when it is the only one with exactly the same names, country and gender,
+// so the import doesn't create a duplicate next to an athlete that typer answers already point to.
+func findImportedAthlete(tx *gorm.DB, athlete models.Athlete) (models.Athlete, error) {
+	var existing models.Athlete
+	err := tx.Where("wa_id = ?", *athlete.WaID).First(&existing).Error
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return existing, err
+	}
+
+	var candidates []models.Athlete
+	err = tx.Where("wa_id IS NULL AND lower(first_name) = lower(?) AND lower(last_name) = lower(?) AND country = ? AND gender = ?",
+		*athlete.FirstName, *athlete.LastName, *athlete.Country, athlete.Gender).Limit(2).Find(&candidates).Error
+	if err != nil {
+		return existing, err
+	}
+	if len(candidates) != 1 {
+		return existing, gorm.ErrRecordNotFound
+	}
+	return candidates[0], nil
+}
+
+// upsertAthlete returns true when the athlete was created, false when an existing one was updated.
 // The id of an existing athlete is kept, so answers of the typer still point to it.
 func upsertAthlete(db *gorm.DB, athlete models.Athlete, disciplines []models.Discipline) (bool, error) {
 	created := false
 
 	err := db.Transaction(func(tx *gorm.DB) error {
-		var existing models.Athlete
-		err := tx.Where("wa_id = ?", *athlete.WaID).First(&existing).Error
+		existing, err := findImportedAthlete(tx, athlete)
 		switch {
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			created = true

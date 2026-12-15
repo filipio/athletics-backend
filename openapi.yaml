@@ -1651,7 +1651,7 @@ paths:
       tags:
         - Athletes
       summary: Import athletes
-      description: Admin only. Creates or updates athletes by wa_id. The body is an array of athletes or an object with the array under "athletes". Invalid rows are skipped and reported, the other rows are imported.
+      description: Admin only. Creates or updates athletes by wa_id; an athlete without wa_id is adopted when it is the only exact match on names, country and gender. The body is an array of athletes or an object with the array under "athletes". Invalid rows are skipped and reported, the other rows are imported.
       security:
         - BearerAuth: []
       requestBody:

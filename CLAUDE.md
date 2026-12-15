@@ -76,7 +76,7 @@ Dependencies (`*config.Dependencies`: `DB`, `Workers`, `EmailSender`) are passed
 - **Broadcasts**: belong to a calendar event (`POST /calendar/{id}/broadcasts`, deleted with it), returned in `GET /calendar/{id}` and listed by `GET /broadcasts` (`from`/`to` are Polish calendar dates, needs tzdata).
 - **Venues**: editorial pages of stadiums; slug from the name, assigned once. Public read (by slug), editor write (by id).
 - **News**: draft/published posts. Public: `GET /news` (published, no `content`) and `GET /news/{slug}`; editors: `/admin/news` (drafts included) and writes under `/news/{id}`. The slug follows the title until the first publish, then it is stable. `author_id` is the creating user, `author_name` the byline.
-- **Athletes**: `wa_id` (World Athletics id, nullable, unique) is the key of `POST /admin/athletes/import` (admin only, upsert with per-row errors).
+- **Athletes**: `wa_id` (World Athletics id, nullable, unique) is the key of `POST /admin/athletes/import` (admin only, upsert with per-row errors). An athlete without `wa_id` is adopted when it is the only exact match on names, country and gender.
 - `GET /sitemap`: slugs + `updated_at` of published news, calendar events and venues.
 - Roles: `admin`, `organizer` (manages typer), `editor` (manages news, calendar, broadcasts, venues), `user`. Roles are not hierarchical (only admins pass every check): an editor who should use the typer needs the `user` role too.
 

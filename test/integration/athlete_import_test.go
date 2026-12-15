@@ -91,6 +91,46 @@ func TestAthleteImport(t *testing.T) {
 		}
 	})
 
+	t.Run("an athlete without wa_id is adopted on an exact, unambiguous match", func(t *testing.T) {
+		setup()
+		create := func(firstName, lastName, country, gender string) models.Athlete {
+			athlete := models.Athlete{FirstName: &firstName, LastName: &lastName, Country: &country, Gender: gender}
+			dbInstance.Create(&athlete)
+			return athlete
+		}
+		swoboda := create("ewa", "SWOBODA", "POL", models.GenderWoman) // case differs only
+		create("Jan", "Kowalski", "POL", models.GenderMan)             // two of them: ambiguous
+		create("Jan", "Kowalski", "POL", models.GenderMan)
+		create("Anna", "Nowak", "CZE", models.GenderWoman) // another country
+
+		response, result, err := Post[controllers.AthleteImportResponse](importPath, []httpio.AnyMap{
+			importRow("10", "Ewa", "Swoboda", "100m"),
+			{"wa_id": "11", "first_name": "Jan", "last_name": "Kowalski", "country": "POL", "gender": "M"},
+			importRow("12", "Anna", "Nowak"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != http.StatusOK || result.Created != 2 || result.Updated != 1 || result.Skipped != 0 {
+			t.Fatalf("unexpected import result %d: %+v", response.StatusCode, result)
+		}
+		if adopted := athleteByWaID(t, "10"); adopted.ID != swoboda.ID || *adopted.LastName != "Swoboda" || len(adopted.Disciplines) != 1 {
+			t.Fatalf("expected athlete %d to be adopted, got %+v", swoboda.ID, adopted)
+		}
+
+		var total int64
+		dbInstance.Model(&models.Athlete{}).Count(&total)
+		if total != 6 {
+			t.Fatalf("expected 6 athletes (4 existing + 2 created), got %d", total)
+		}
+
+		// the next import finds the adopted athlete by wa_id, whatever the name
+		_, result, _ = Post[controllers.AthleteImportResponse](importPath, []httpio.AnyMap{importRow("10", "Ewa", "Swoboda-Nowak")})
+		if result.Updated != 1 || athleteByWaID(t, "10").ID != swoboda.ID {
+			t.Fatalf("unexpected second import: %+v", result)
+		}
+	})
+
 	t.Run("invalid rows are skipped and reported, valid rows are imported", func(t *testing.T) {
 		setup()
 
