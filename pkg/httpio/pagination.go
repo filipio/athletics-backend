@@ -17,6 +17,11 @@ type PaginatedResponse struct {
 	PaginationInfo PaginationInfo `json:"pagination_info"`
 }
 
+// response of lists that are always returned as a whole
+type ListResponse struct {
+	Data []any `json:"data"`
+}
+
 func BuildPaginatedResponse(responseRecords []any, totalCount int64, paginationParams *PaginationParams) *PaginatedResponse {
 	pageSize := paginationParams.PerPage
 	pageNumber := paginationParams.PageNo

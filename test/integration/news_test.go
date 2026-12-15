@@ -43,7 +43,7 @@ func TestNews(t *testing.T) {
 		token := editorToken(t)
 
 		payload := newsPayload("Zażółć gęślą jaźń 2027!")
-		payload["id"] = 999999         // ignored, not part of the input
+		payload["id"] = 999999          // ignored, not part of the input
 		payload["status"] = "published" // ignored, posts start as drafts
 		payload["slug"] = "my-own-slug" // ignored, derived from the title
 		response, created, err := executeHttpWithToken[models.News]("POST", "/api/v1/news", payload, token)
@@ -215,9 +215,28 @@ func TestNews(t *testing.T) {
 	t.Run("post can be linked to a calendar event", func(t *testing.T) {
 		cleanTables(&models.News{})
 
+		cleanTables(&models.CalendarEvent{})
+
 		payload := newsPayload("O mityngu")
 		payload["calendar_event_id"] = 987654321
 		expectStatus(t, "POST", "/api/v1/news", payload, adminToken, http.StatusBadRequest)
+
+		event := createCalendarEvent(t, calendarPayload("Memoriał", "2027-08-22"))
+		payload["calendar_event_id"] = event["id"]
+		response, created, err := Post[models.News]("/api/v1/news", payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != http.StatusOK || created.CalendarEventID == nil || float64(*created.CalendarEventID) != event["id"] {
+			t.Fatalf("unexpected linked post %d: %+v", response.StatusCode, created)
+		}
+
+		// deleting the meeting keeps the post
+		expectStatus(t, "DELETE", fmt.Sprintf("/api/v1/calendar/%v", event["id"]), nil, adminToken, http.StatusOK)
+		_, kept, _ := Get[models.News](fmt.Sprintf("/api/v1/admin/news/%d", created.ID))
+		if kept.ID != created.ID || kept.CalendarEventID != nil {
+			t.Fatalf("expected the post without the link, got %+v", kept)
+		}
 	})
 
 	t.Run("permissions", func(t *testing.T) {

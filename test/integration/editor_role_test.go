@@ -31,10 +31,10 @@ func TestEditorRole(t *testing.T) {
 	})
 
 	t.Run("organizer is not an editor", func(t *testing.T) {
-		expectStatus(t, "POST", "/api/v1/calendar-events", httpio.AnyMap{"title": "x", "date": time.Now()}, organizerToken(t), http.StatusUnauthorized)
+		expectStatus(t, "POST", "/api/v1/calendar", calendarPayload("x", "2027-01-01"), organizerToken(t), http.StatusUnauthorized)
 	})
 
 	t.Run("editor manages calendar", func(t *testing.T) {
-		expectStatus(t, "POST", "/api/v1/calendar-events", httpio.AnyMap{"title": "x", "date": time.Now()}, editorToken(t), http.StatusOK)
+		expectStatus(t, "POST", "/api/v1/calendar", calendarPayload("x", "2027-01-01"), editorToken(t), http.StatusOK)
 	})
 }

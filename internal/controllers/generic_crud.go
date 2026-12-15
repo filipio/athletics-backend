@@ -48,6 +48,36 @@ func GetAll[T httpio.DbModel](deps *config.Dependencies) httpio.HandlerWithError
 	}
 }
 
+// List returns every record matched by the model's GetAllQuery as {data: [...]}, without pagination.
+// For small collections the web app shows as a whole (calendar, broadcasts, venues).
+// order is an SQL fragment written by us, never user input; mapResponse defaults to BuildResponse.
+func List[T httpio.DbModel](deps *config.Dependencies, order string, mapResponse func(T) any) httpio.HandlerWithError {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		var instance T
+
+		query, err := instance.GetAllQuery(deps.DB, r)
+		if err != nil {
+			return err
+		}
+
+		var records []T
+		if err := query.Order(order).Find(&records).Error; err != nil {
+			return err
+		}
+
+		data := make([]any, len(records))
+		for i, record := range records {
+			if mapResponse != nil {
+				data[i] = mapResponse(record)
+			} else {
+				data[i] = record.BuildResponse()
+			}
+		}
+
+		return httpio.Encode(w, r, http.StatusOK, httpio.ListResponse{Data: data})
+	}
+}
+
 func Get[T httpio.DbModel](deps *config.Dependencies) httpio.HandlerWithError {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		record, err := find[T](deps.DB, r)

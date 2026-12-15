@@ -2,6 +2,7 @@ package httpio
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
@@ -11,7 +12,13 @@ import (
 
 var validate *validator.Validate = validator.New(validator.WithRequiredStructEnabled())
 
+var slugIDPattern = regexp.MustCompile(`^[a-z0-9]+(_[a-z0-9]+)*$`)
+
 func RegisterValidations(db *gorm.DB) {
+	// lowercase identifier like "diamond_league"
+	validate.RegisterValidation("slug_id", func(fl validator.FieldLevel) bool {
+		return slugIDPattern.MatchString(fl.Field().String())
+	})
 
 	validate.RegisterValidation("id_of", func(fl validator.FieldLevel) bool {
 		tableName := fl.Param() + "s"
@@ -106,6 +113,15 @@ func buildErrorMessage(err validator.FieldError) string {
 	case "oneof":
 		param := strings.ReplaceAll(err.Param(), " ", ",")
 		return fmt.Sprintf("must be one of values:%s", param)
+	case "datetime":
+		if err.Param() == "2006-01-02" {
+			return "must be a date (YYYY-MM-DD)"
+		}
+		return "must be a date and time"
+	case "http_url":
+		return "must be a http(s) url"
+	case "slug_id":
+		return "must be an identifier (lowercase letters, digits and underscores)"
 	case "eq":
 		return fmt.Sprintf("must be equal to %s", err.Param())
 	default:

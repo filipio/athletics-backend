@@ -6,6 +6,7 @@ import (
 
 	"github.com/filipio/athletics-backend/internal/models"
 	"github.com/filipio/athletics-backend/pkg/httpio"
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -113,17 +114,68 @@ type UpdateUserInput struct {
 func (in UpdateUserInput) Validate(*gorm.DB) error { return nil }
 
 type CalendarEventInput struct {
-	Title       string    `json:"title" validate:"required"`
-	Date        time.Time `json:"date" validate:"required"`
-	Description *string   `json:"description"`
+	Name                  string   `json:"name" validate:"required"`
+	StartDate             string   `json:"start_date" validate:"required,datetime=2006-01-02"`
+	EndDate               *string  `json:"end_date" validate:"omitempty,datetime=2006-01-02"`
+	Location              string   `json:"location" validate:"required"`
+	Country               *string  `json:"country"`
+	Category              string   `json:"category" validate:"omitempty,oneof=championship meeting road cross_country race_walk other"`
+	Environment           *string  `json:"environment" validate:"omitempty,oneof=indoor outdoor"`
+	Tier                  *string  `json:"tier" validate:"omitempty,max=50,slug_id"` // the list of tiers is not final, so any identifier is accepted
+	DetailsURL            *string  `json:"details_url" validate:"omitempty,http_url"`
+	ResultsURL            *string  `json:"results_url" validate:"omitempty,http_url"`
+	LekkoCompetitionSlugs []string `json:"lekko_competition_slugs" validate:"omitempty,dive,required"`
+	MedalNote             *string  `json:"medal_note"`
+	Description           *string  `json:"description"` // legacy field: kept when omitted, cleared by an empty string
 }
 
-func (in CalendarEventInput) Validate(*gorm.DB) error { return nil }
+func (in *CalendarEventInput) Validate(*gorm.DB) error {
+	in.Name = strings.TrimSpace(in.Name)
+	in.Location = strings.TrimSpace(in.Location)
+	if in.Name == "" {
+		return requiredError("name")
+	}
+	if in.Location == "" {
+		return requiredError("location")
+	}
 
-func (in CalendarEventInput) Apply(m *models.CalendarEvent) {
-	m.Title = in.Title
-	m.Date = in.Date
-	m.Description = in.Description
+	in.EndDate = emptyToNil(in.EndDate)
+	if in.EndDate != nil && *in.EndDate < in.StartDate { // both are YYYY-MM-DD
+		return httpio.AppValidationError{FieldPath: "end_date", AppError: httpio.AppError{Message: "must not be before start_date"}}
+	}
+
+	in.Country = emptyToNil(in.Country)
+	in.Environment = emptyToNil(in.Environment)
+	in.Tier = emptyToNil(in.Tier)
+	in.DetailsURL = emptyToNil(in.DetailsURL)
+	in.ResultsURL = emptyToNil(in.ResultsURL)
+	in.MedalNote = emptyToNil(in.MedalNote)
+	return nil
+}
+
+func (in *CalendarEventInput) Apply(m *models.CalendarEvent) {
+	m.Name = in.Name
+	m.StartDate, _ = models.ParseDate(in.StartDate) // format checked by the validator
+	m.EndDate = nil
+	if in.EndDate != nil {
+		endDate, _ := models.ParseDate(*in.EndDate)
+		m.EndDate = &endDate
+	}
+	m.Location = in.Location
+	m.Country = in.Country
+	m.Category = in.Category
+	if m.Category == "" {
+		m.Category = models.DefaultCalendarCategory
+	}
+	m.Environment = in.Environment
+	m.Tier = in.Tier
+	m.DetailsURL = in.DetailsURL
+	m.ResultsURL = in.ResultsURL
+	m.LekkoCompetitionSlugs = append(pq.StringArray{}, in.LekkoCompetitionSlugs...)
+	m.MedalNote = in.MedalNote
+	if in.Description != nil {
+		m.Description = emptyToNil(in.Description)
+	}
 }
 
 type NewsInput struct {

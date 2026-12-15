@@ -92,12 +92,12 @@ func addRoutes(mux *http.ServeMux, deps *config.Dependencies) {
 	handle("POST /api/v1/news/{id}/publish", auth.EditorOnly(controllers.PublishNews(deps)))
 	handle("POST /api/v1/news/{id}/unpublish", auth.EditorOnly(controllers.UnpublishNews(deps)))
 
-	// calendar (public read, editor write)
-	handle("GET /api/v1/calendar-events", controllers.GetAll[models.CalendarEvent](deps))
-	handle("GET /api/v1/calendar-events/{id}", controllers.Get[models.CalendarEvent](deps))
-	handle("POST /api/v1/calendar-events", auth.EditorOnly(controllers.Create[models.CalendarEvent, controllers.CalendarEventInput](deps)))
-	handle("PUT /api/v1/calendar-events/{id}", auth.EditorOnly(controllers.Update[models.CalendarEvent, controllers.CalendarEventInput](deps)))
-	handle("DELETE /api/v1/calendar-events/{id}", auth.EditorOnly(controllers.Delete[models.CalendarEvent](deps)))
+	// calendar (public read, editor write); {id} is the numeric id or the slug
+	handle("GET /api/v1/calendar", controllers.List[models.CalendarEvent](deps, "calendar_events.start_date, calendar_events.id", nil))
+	handle("GET /api/v1/calendar/{id}", controllers.Get[models.CalendarEvent](deps))
+	handle("POST /api/v1/calendar", auth.EditorOnly(controllers.Create[models.CalendarEvent, controllers.CalendarEventInput](deps)))
+	handle("PUT /api/v1/calendar/{id}", auth.EditorOnly(controllers.Update[models.CalendarEvent, controllers.CalendarEventInput](deps)))
+	handle("DELETE /api/v1/calendar/{id}", auth.EditorOnly(controllers.Delete[models.CalendarEvent](deps)))
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		httpio.Encode(w, r, http.StatusNotFound, httpio.ErrorsResponse{
