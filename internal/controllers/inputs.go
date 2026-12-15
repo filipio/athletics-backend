@@ -178,6 +178,78 @@ func (in *CalendarEventInput) Apply(m *models.CalendarEvent) {
 	}
 }
 
+type BroadcastInput struct {
+	Channel  string     `json:"channel" validate:"required"`
+	StartsAt time.Time  `json:"starts_at" validate:"required"`
+	EndsAt   *time.Time `json:"ends_at"`
+	URL      *string    `json:"url" validate:"omitempty,http_url"`
+	Note     *string    `json:"note"`
+}
+
+func (in *BroadcastInput) Validate(*gorm.DB) error {
+	in.Channel = strings.TrimSpace(in.Channel)
+	if in.Channel == "" {
+		return requiredError("channel")
+	}
+	if in.EndsAt != nil && in.EndsAt.Before(in.StartsAt) {
+		return httpio.AppValidationError{FieldPath: "ends_at", AppError: httpio.AppError{Message: "must not be before starts_at"}}
+	}
+
+	in.URL = emptyToNil(in.URL)
+	in.Note = emptyToNil(in.Note)
+	return nil
+}
+
+// the meeting of a broadcast is set on create (from the path) and can't be changed
+func (in *BroadcastInput) Apply(m *models.Broadcast) {
+	m.Channel = in.Channel
+	m.StartsAt = in.StartsAt.UTC() // responses carry UTC, like the values read from the database
+	m.EndsAt = nil
+	if in.EndsAt != nil {
+		endsAt := in.EndsAt.UTC()
+		m.EndsAt = &endsAt
+	}
+	m.URL = in.URL
+	m.Note = in.Note
+}
+
+type VenueInput struct {
+	Name         string  `json:"name" validate:"required"`
+	City         string  `json:"city" validate:"required"`
+	Description  string  `json:"description"`
+	PhotoURL     *string `json:"photo_url"`
+	PhotoAuthor  *string `json:"photo_author"`
+	PhotoLicence *string `json:"photo_licence"`
+	LekkoCity    *string `json:"lekko_city"`
+}
+
+func (in *VenueInput) Validate(*gorm.DB) error {
+	in.Name = strings.TrimSpace(in.Name)
+	in.City = strings.TrimSpace(in.City)
+	if in.Name == "" {
+		return requiredError("name")
+	}
+	if in.City == "" {
+		return requiredError("city")
+	}
+
+	in.PhotoURL = emptyToNil(in.PhotoURL)
+	in.PhotoAuthor = emptyToNil(in.PhotoAuthor)
+	in.PhotoLicence = emptyToNil(in.PhotoLicence)
+	in.LekkoCity = emptyToNil(in.LekkoCity)
+	return nil
+}
+
+func (in *VenueInput) Apply(m *models.Venue) {
+	m.Name = in.Name
+	m.City = in.City
+	m.Description = in.Description
+	m.PhotoURL = in.PhotoURL
+	m.PhotoAuthor = in.PhotoAuthor
+	m.PhotoLicence = in.PhotoLicence
+	m.LekkoCity = in.LekkoCity
+}
+
 type NewsInput struct {
 	Title           string  `json:"title" validate:"required"`
 	Excerpt         string  `json:"excerpt"`

@@ -34,6 +34,7 @@ type CalendarEvent struct {
 	LekkoCompetitionSlugs pq.StringArray `json:"lekko_competition_slugs" gorm:"type:text[];not null;default:'{}'"`
 	MedalNote             *string        `json:"medal_note"`
 	Description           *string        `json:"description"` // from the first version of the calendar, not used by the web app
+	Broadcasts            []Broadcast    `json:"-" gorm:"constraint:OnDelete:CASCADE"`
 }
 
 // supports ?from= and ?to= (YYYY-MM-DD, inclusive; meetings overlapping the range are returned)
@@ -80,6 +81,20 @@ func (m CalendarEvent) BuildResponse() any {
 		m.LekkoCompetitionSlugs = pq.StringArray{}
 	}
 	return m
+}
+
+// CalendarEventDetails is a meeting with its broadcasts
+type CalendarEventDetails struct {
+	CalendarEvent
+	Broadcasts []Broadcast `json:"broadcasts"`
+}
+
+func (m CalendarEvent) BuildDetailsResponse() any {
+	broadcasts := m.Broadcasts
+	if broadcasts == nil {
+		broadcasts = []Broadcast{}
+	}
+	return CalendarEventDetails{CalendarEvent: m.BuildResponse().(CalendarEvent), Broadcasts: broadcasts}
 }
 
 func (m *CalendarEvent) BeforeCreate(tx *gorm.DB) error {

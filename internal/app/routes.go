@@ -94,10 +94,23 @@ func addRoutes(mux *http.ServeMux, deps *config.Dependencies) {
 
 	// calendar (public read, editor write); {id} is the numeric id or the slug
 	handle("GET /api/v1/calendar", controllers.List[models.CalendarEvent](deps, "calendar_events.start_date, calendar_events.id", nil))
-	handle("GET /api/v1/calendar/{id}", controllers.Get[models.CalendarEvent](deps))
+	handle("GET /api/v1/calendar/{id}", controllers.GetCalendarEvent(deps))
 	handle("POST /api/v1/calendar", auth.EditorOnly(controllers.Create[models.CalendarEvent, controllers.CalendarEventInput](deps)))
 	handle("PUT /api/v1/calendar/{id}", auth.EditorOnly(controllers.Update[models.CalendarEvent, controllers.CalendarEventInput](deps)))
 	handle("DELETE /api/v1/calendar/{id}", auth.EditorOnly(controllers.Delete[models.CalendarEvent](deps)))
+
+	// broadcasts of calendar events (public read, editor write)
+	handle("GET /api/v1/broadcasts", controllers.List(deps, "broadcasts.starts_at, broadcasts.id", models.Broadcast.BuildListItem))
+	handle("POST /api/v1/calendar/{id}/broadcasts", auth.EditorOnly(controllers.CreateBroadcast(deps)))
+	handle("PUT /api/v1/broadcasts/{id}", auth.EditorOnly(controllers.Update[models.Broadcast, controllers.BroadcastInput](deps)))
+	handle("DELETE /api/v1/broadcasts/{id}", auth.EditorOnly(controllers.Delete[models.Broadcast](deps)))
+
+	// venues (public read, editor write)
+	handle("GET /api/v1/venues", controllers.List(deps, "venues.name, venues.id", models.Venue.BuildListItem))
+	handle("GET /api/v1/venues/{slug}", controllers.GetVenueBySlug(deps))
+	handle("POST /api/v1/venues", auth.EditorOnly(controllers.Create[models.Venue, controllers.VenueInput](deps)))
+	handle("PUT /api/v1/venues/{id}", auth.EditorOnly(controllers.Update[models.Venue, controllers.VenueInput](deps)))
+	handle("DELETE /api/v1/venues/{id}", auth.EditorOnly(controllers.Delete[models.Venue](deps)))
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		httpio.Encode(w, r, http.StatusNotFound, httpio.ErrorsResponse{
