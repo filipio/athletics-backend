@@ -113,6 +113,9 @@ func addRoutes(mux *http.ServeMux, deps *config.Dependencies) {
 	handle("PUT /api/v1/venues/{id}", auth.EditorOnly(controllers.Update[models.Venue, controllers.VenueInput](deps)))
 	handle("DELETE /api/v1/venues/{id}", auth.EditorOnly(controllers.Delete[models.Venue](deps)))
 
+	// helpers for the web app
+	handle("GET /api/v1/sitemap", controllers.GetSitemap(deps))
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		httpio.Encode(w, r, http.StatusNotFound, httpio.ErrorsResponse{
 			ErrorType: "not_found_error",
