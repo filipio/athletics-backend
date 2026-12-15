@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"strings"
 	"time"
 
 	"github.com/filipio/athletics-backend/internal/models"
@@ -123,4 +124,71 @@ func (in CalendarEventInput) Apply(m *models.CalendarEvent) {
 	m.Title = in.Title
 	m.Date = in.Date
 	m.Description = in.Description
+}
+
+type NewsInput struct {
+	Title           string  `json:"title" validate:"required"`
+	Excerpt         string  `json:"excerpt"`
+	Content         string  `json:"content" validate:"required"`
+	ImageURL        *string `json:"image_url"`
+	Category        string  `json:"category" validate:"omitempty,oneof=podsumowanie zapowiedz wywiad rozmowa felieton transmisje gra ksiazka film inne"`
+	AuthorName      string  `json:"author_name"` // empty: the creating user's username
+	CalendarEventID *uint   `json:"calendar_event_id"`
+}
+
+func (in *NewsInput) Validate(db *gorm.DB) error {
+	in.Title = strings.TrimSpace(in.Title)
+	in.AuthorName = strings.TrimSpace(in.AuthorName)
+	if in.Title == "" {
+		return requiredError("title")
+	}
+	if strings.TrimSpace(in.Content) == "" {
+		return requiredError("content")
+	}
+	in.ImageURL = emptyToNil(in.ImageURL)
+
+	if in.CalendarEventID != nil {
+		return validateExists(db, &models.CalendarEvent{}, *in.CalendarEventID, "calendar_event_id")
+	}
+	return nil
+}
+
+func (in *NewsInput) Apply(m *models.News) {
+	m.Title = in.Title
+	m.Excerpt = in.Excerpt
+	m.Content = in.Content
+	m.ImageURL = in.ImageURL
+	m.Category = in.Category
+	if m.Category == "" {
+		m.Category = models.DefaultNewsCategory
+	}
+	m.AuthorName = in.AuthorName
+	m.CalendarEventID = in.CalendarEventID
+}
+
+func requiredError(field string) error {
+	return httpio.AppValidationError{FieldPath: field, AppError: httpio.AppError{Message: "field is required"}}
+}
+
+// optional text fields are stored as NULL when empty
+func emptyToNil(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*value)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
+}
+
+func validateExists(db *gorm.DB, model any, id uint, field string) error {
+	var count int64
+	if err := db.Model(model).Where("id = ?", id).Count(&count).Error; err != nil {
+		return err
+	}
+	if count == 0 {
+		return httpio.AppValidationError{FieldPath: field, AppError: httpio.AppError{Message: "must be an id of an existing record"}}
+	}
+	return nil
 }

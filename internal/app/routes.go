@@ -81,6 +81,17 @@ func addRoutes(mux *http.ServeMux, deps *config.Dependencies) {
 
 	handle("GET /api/v1/ranking", auth.UserOnly(controllers.GetRanking(deps)))
 
+	// news (public read of published posts, editor write)
+	handle("GET /api/v1/news", controllers.GetAllNews(deps))
+	handle("GET /api/v1/news/{slug}", controllers.GetNewsBySlug(deps))
+	handle("GET /api/v1/admin/news", auth.EditorOnly(controllers.GetAllNews(deps)))
+	handle("GET /api/v1/admin/news/{id}", auth.EditorOnly(controllers.Get[models.News](deps)))
+	handle("POST /api/v1/news", auth.EditorOnly(controllers.CreateNews(deps)))
+	handle("PUT /api/v1/news/{id}", auth.EditorOnly(controllers.UpdateNews(deps)))
+	handle("DELETE /api/v1/news/{id}", auth.EditorOnly(controllers.Delete[models.News](deps)))
+	handle("POST /api/v1/news/{id}/publish", auth.EditorOnly(controllers.PublishNews(deps)))
+	handle("POST /api/v1/news/{id}/unpublish", auth.EditorOnly(controllers.UnpublishNews(deps)))
+
 	// calendar (public read, editor write)
 	handle("GET /api/v1/calendar-events", controllers.GetAll[models.CalendarEvent](deps))
 	handle("GET /api/v1/calendar-events/{id}", controllers.Get[models.CalendarEvent](deps))

@@ -31,9 +31,7 @@ func TestEditorRole(t *testing.T) {
 	})
 
 	t.Run("organizer is not an editor", func(t *testing.T) {
-		token := createUserWithRoles(t, "organizer-only@example.com", "organizer-password", httpio.OrganizerRole)
-
-		expectStatus(t, "POST", "/api/v1/calendar-events", httpio.AnyMap{"title": "x", "date": time.Now()}, token, http.StatusUnauthorized)
+		expectStatus(t, "POST", "/api/v1/calendar-events", httpio.AnyMap{"title": "x", "date": time.Now()}, organizerToken(t), http.StatusUnauthorized)
 	})
 
 	t.Run("editor manages calendar", func(t *testing.T) {

@@ -123,11 +123,34 @@ func createUserWithRoles(t *testing.T, email, password string, roles ...string) 
 	return loginAs(t, email, password)
 }
 
-// editorToken returns an access token of a user with the "user" and "editor" roles
-// (roles are not hierarchical, only admins pass every check)
+// tokens of users created by tokenFor; logins are rate limited, so they are reused between tests
+var cachedTokens = map[string]string{}
+
+// tokenFor returns an access token of a user with the given roles, creating the user on first use.
+// Roles are not hierarchical (only admins pass every check), so pass "user" as well where needed.
+func tokenFor(t *testing.T, email string, roles ...string) string {
+	t.Helper()
+	if token, ok := cachedTokens[email]; ok {
+		return token
+	}
+	token := createUserWithRoles(t, email, "some-password", roles...)
+	cachedTokens[email] = token
+	return token
+}
+
 func editorToken(t *testing.T) string {
 	t.Helper()
-	return createUserWithRoles(t, "editor@example.com", "editor-password", httpio.UserRole, httpio.EditorRole)
+	return tokenFor(t, "editor@example.com", httpio.UserRole, httpio.EditorRole)
+}
+
+func userToken(t *testing.T) string {
+	t.Helper()
+	return tokenFor(t, "plain-user@example.com", httpio.UserRole)
+}
+
+func organizerToken(t *testing.T) string {
+	t.Helper()
+	return tokenFor(t, "organizer@example.com", httpio.UserRole, httpio.OrganizerRole)
 }
 
 // expectStatus sends a request with the given token ("" = anonymous) and fails the test on a different status
