@@ -11,12 +11,12 @@ import (
 )
 
 func TestTyper(t *testing.T) {
-	cleanTables(&models.Answer{}, &models.Question{}, &models.Event{})
+	cleanTables(&models.Answer{}, &models.Question{}, &models.TyperEvent{})
 
 	alice := createUser(t, "alice@example.com", "alice-password")
 	bob := createUser(t, "bob@example.com", "bob-password")
 
-	_, event, err := Post[models.Event]("/api/v1/events", httpio.AnyMap{
+	_, event, err := Post[models.TyperEvent]("/api/v1/events", httpio.AnyMap{
 		"name":     "World Championships",
 		"deadline": time.Now().Add(time.Hour),
 		"status":   "published",
@@ -127,8 +127,8 @@ func TestTyper(t *testing.T) {
 	})
 
 	t.Run("users don't see questions of draft events", func(t *testing.T) {
-		dbInstance.Model(&models.Event{}).Where("id = ?", event.ID).Update("status", models.EventStatusDraft)
-		defer dbInstance.Model(&models.Event{}).Where("id = ?", event.ID).Update("status", models.EventStatusPublished)
+		dbInstance.Model(&models.TyperEvent{}).Where("id = ?", event.ID).Update("status", models.EventStatusDraft)
+		defer dbInstance.Model(&models.TyperEvent{}).Where("id = ?", event.ID).Update("status", models.EventStatusPublished)
 
 		response, result, err := executeHttpWithToken[httpio.PaginatedResponse]("GET", fmt.Sprintf("/api/v1/questions?event_id=%d", event.ID), nil, bob)
 		if err != nil {

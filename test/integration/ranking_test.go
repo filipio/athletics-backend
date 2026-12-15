@@ -11,7 +11,7 @@ import (
 )
 
 func TestRanking(t *testing.T) {
-	cleanTables(&models.Answer{}, &models.Question{}, &models.Event{})
+	cleanTables(&models.Answer{}, &models.Question{}, &models.TyperEvent{})
 
 	token := createUser(t, "ranking-low@example.com", "low-password")
 	createUser(t, "ranking-high@example.com", "high-password")
@@ -20,7 +20,7 @@ func TestRanking(t *testing.T) {
 	dbInstance.Where("email = ?", "ranking-low@example.com").First(&low)
 	dbInstance.Where("email = ?", "ranking-high@example.com").First(&high)
 
-	event := models.Event{Name: "Ranking event", Deadline: time.Now().Add(-time.Hour), Status: "published"}
+	event := models.TyperEvent{Name: "Ranking event", Deadline: time.Now().Add(-time.Hour), Status: "published"}
 	if err := dbInstance.Create(&event).Error; err != nil {
 		t.Fatal(err)
 	}

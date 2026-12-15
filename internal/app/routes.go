@@ -60,13 +60,14 @@ func addRoutes(mux *http.ServeMux, deps *config.Dependencies) {
 	handle("GET /api/v1/athletes/{id}", auth.UserOnly(controllers.Get[models.Athlete](deps)))
 	handle("GET /api/v1/disciplines", auth.UserOnly(controllers.GetAll[models.Discipline](deps)))
 	handle("GET /api/v1/disciplines/{id}", auth.UserOnly(controllers.Get[models.Discipline](deps)))
+	handle("POST /api/v1/admin/athletes/import", auth.AdminOnly(controllers.ImportAthletes(deps)))
 
 	// typer
-	handle("GET /api/v1/events", auth.UserOnly(controllers.GetAll[models.Event](deps)))
-	handle("GET /api/v1/events/{id}", auth.UserOnly(controllers.Get[models.Event](deps)))
-	handle("POST /api/v1/events", auth.OrganizerOnly(controllers.Create[models.Event, controllers.EventInput](deps)))
-	handle("PUT /api/v1/events/{id}", auth.OrganizerOnly(controllers.Update[models.Event, controllers.EventInput](deps)))
-	handle("DELETE /api/v1/events/{id}", auth.OrganizerOnly(controllers.Delete[models.Event](deps)))
+	handle("GET /api/v1/events", auth.UserOnly(controllers.GetAll[models.TyperEvent](deps)))
+	handle("GET /api/v1/events/{id}", auth.UserOnly(controllers.Get[models.TyperEvent](deps)))
+	handle("POST /api/v1/events", auth.OrganizerOnly(controllers.Create[models.TyperEvent, controllers.EventInput](deps)))
+	handle("PUT /api/v1/events/{id}", auth.OrganizerOnly(controllers.Update[models.TyperEvent, controllers.EventInput](deps)))
+	handle("DELETE /api/v1/events/{id}", auth.OrganizerOnly(controllers.Delete[models.TyperEvent](deps)))
 	handle("POST /api/v1/events/{id}/publish", auth.OrganizerOnly(controllers.PublishEvent(deps)))
 	handle("POST /api/v1/events/{id}/unpublish", auth.OrganizerOnly(controllers.UnpublishEvent(deps)))
 

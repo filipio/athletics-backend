@@ -5,18 +5,22 @@ import (
 	"strings"
 
 	"github.com/filipio/athletics-backend/pkg/httpio"
-	"gorm.io/datatypes"
 	"gorm.io/gorm"
+)
+
+const (
+	GenderMan   = "man"
+	GenderWoman = "woman"
 )
 
 type Athlete struct {
 	AppModel
-	FirstName   *string         `json:"first_name"`
-	LastName    *string         `json:"last_name"`
-	Birthday    *datatypes.Date `json:"birthday"`
-	Country     *string         `json:"country"`
-	Gender      string          `json:"gender" gorm:"not null"`
-	Disciplines []Discipline    `json:"disciplines" gorm:"many2many:athletes_disciplines;constraint:OnDelete:CASCADE"`
+	WaID        *string      `json:"wa_id" gorm:"unique"` // World Athletics id, the key of imports; NULL for athletes added by hand
+	FirstName   *string      `json:"first_name"`
+	LastName    *string      `json:"last_name"`
+	Country     *string      `json:"country"`
+	Gender      string       `json:"gender" gorm:"not null"` // "man" or "woman"
+	Disciplines []Discipline `json:"disciplines" gorm:"many2many:athletes_disciplines;constraint:OnDelete:CASCADE"`
 }
 
 func (m Athlete) GetAllQuery(db *gorm.DB, r *http.Request) (*gorm.DB, error) {

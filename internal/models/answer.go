@@ -128,8 +128,8 @@ func visibleAnswers(db *gorm.DB, r *http.Request) *gorm.DB {
 
 	closedQuestions := newQuery(db).Table("questions").
 		Select("questions.id").
-		Joins("JOIN events ON events.id = questions.event_id").
-		Where("events.deadline < NOW()")
+		Joins("JOIN typer_events ON typer_events.id = questions.event_id").
+		Where("typer_events.deadline < NOW()")
 
 	return db.Where("answers.user_id = ? OR answers.question_id IN (?)", user.ID, closedQuestions)
 }

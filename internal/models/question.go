@@ -44,6 +44,6 @@ func visibleQuestions(db *gorm.DB, r *http.Request) *gorm.DB {
 		return db
 	}
 
-	publishedEvents := newQuery(db).Model(&Event{}).Select("id").Where("status = ?", EventStatusPublished)
+	publishedEvents := newQuery(db).Model(&TyperEvent{}).Select("id").Where("status = ?", EventStatusPublished)
 	return db.Where("questions.event_id IN (?)", publishedEvents)
 }

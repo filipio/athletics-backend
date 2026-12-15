@@ -12,7 +12,8 @@ const (
 	EventStatusPublished = "published"
 )
 
-type Event struct {
+// An event of the typer game (table "typer_events"); the API still calls it "event".
+type TyperEvent struct {
 	AppModel
 	Name        string     `json:"name" gorm:"not null"`
 	Description *string    `json:"description"`
@@ -22,35 +23,35 @@ type Event struct {
 }
 
 // users only see published events, organizers and admins see drafts too
-func (m Event) GetAllQuery(db *gorm.DB, r *http.Request) (*gorm.DB, error) {
+func (m TyperEvent) GetAllQuery(db *gorm.DB, r *http.Request) (*gorm.DB, error) {
 	db, err := byIds(db, r)
 	if err != nil {
 		return nil, err
 	}
 
 	if r.URL.Query().Get("active") == "true" {
-		db = db.Where("NOW() < events.deadline")
+		db = db.Where("NOW() < typer_events.deadline")
 	}
 
 	if !isOrganizerOrAdmin(r) {
-		db = db.Where("events.status = ?", EventStatusPublished)
+		db = db.Where("typer_events.status = ?", EventStatusPublished)
 	}
 
 	return db, nil
 }
 
-func (m Event) GetQuery(db *gorm.DB, r *http.Request) *gorm.DB {
+func (m TyperEvent) GetQuery(db *gorm.DB, r *http.Request) *gorm.DB {
 	if !isOrganizerOrAdmin(r) {
-		db = db.Where("events.status = ?", EventStatusPublished)
+		db = db.Where("typer_events.status = ?", EventStatusPublished)
 	}
 
 	return GetByIdQuery(db, r)
 }
 
-func (m Event) BuildResponse() any {
+func (m TyperEvent) BuildResponse() any {
 	return m
 }
 
-func (m Event) IsClosed() bool {
+func (m TyperEvent) IsClosed() bool {
 	return m.Deadline.Before(time.Now())
 }

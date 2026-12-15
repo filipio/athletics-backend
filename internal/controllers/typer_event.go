@@ -19,7 +19,7 @@ func UnpublishEvent(deps *config.Dependencies) httpio.HandlerWithError {
 // idempotent: setting the current status returns the event unchanged
 func setEventStatus(deps *config.Dependencies, status string) httpio.HandlerWithError {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		event, err := find[models.Event](deps.DB, r)
+		event, err := find[models.TyperEvent](deps.DB, r)
 		if err != nil {
 			return err
 		}

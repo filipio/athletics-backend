@@ -18,7 +18,7 @@ func TestEventPublishing(t *testing.T) {
 			"deadline":    time.Now().Add(24 * time.Hour),
 		}
 
-		response, eventResponse, err := Post[models.Event]("/api/v1/events", eventPayload)
+		response, eventResponse, err := Post[models.TyperEvent]("/api/v1/events", eventPayload)
 
 		if err != nil {
 			t.Errorf("Error executing request: %s", err.Error())
@@ -35,7 +35,7 @@ func TestEventPublishing(t *testing.T) {
 
 	t.Run("Organizer can publish draft event", testCaseEvent(func(t *testing.T) {
 		desc := "Test Description"
-		event := &models.Event{
+		event := &models.TyperEvent{
 			Name:        "Test Event",
 			Description: &desc,
 			Deadline:    time.Now().Add(24 * time.Hour),
@@ -43,7 +43,7 @@ func TestEventPublishing(t *testing.T) {
 		}
 		dbInstance.Save(event)
 
-		response, publishedEvent, err := Post[models.Event](fmt.Sprintf("/api/v1/events/%d/publish", event.ID), nil)
+		response, publishedEvent, err := Post[models.TyperEvent](fmt.Sprintf("/api/v1/events/%d/publish", event.ID), nil)
 
 		if err != nil {
 			t.Errorf("Error executing request: %s", err.Error())
@@ -60,7 +60,7 @@ func TestEventPublishing(t *testing.T) {
 
 	t.Run("Publishing already-published event is idempotent", testCaseEvent(func(t *testing.T) {
 		desc := "Test Description"
-		event := &models.Event{
+		event := &models.TyperEvent{
 			Name:        "Test Event",
 			Description: &desc,
 			Deadline:    time.Now().Add(24 * time.Hour),
@@ -68,7 +68,7 @@ func TestEventPublishing(t *testing.T) {
 		}
 		dbInstance.Save(event)
 
-		response, publishedEvent, err := Post[models.Event](fmt.Sprintf("/api/v1/events/%d/publish", event.ID), nil)
+		response, publishedEvent, err := Post[models.TyperEvent](fmt.Sprintf("/api/v1/events/%d/publish", event.ID), nil)
 
 		if err != nil {
 			t.Errorf("Error executing request: %s", err.Error())
@@ -85,7 +85,7 @@ func TestEventPublishing(t *testing.T) {
 
 	t.Run("Organizer can unpublish published event", testCaseEvent(func(t *testing.T) {
 		desc := "Test Description"
-		event := &models.Event{
+		event := &models.TyperEvent{
 			Name:        "Test Event",
 			Description: &desc,
 			Deadline:    time.Now().Add(24 * time.Hour),
@@ -93,7 +93,7 @@ func TestEventPublishing(t *testing.T) {
 		}
 		dbInstance.Save(event)
 
-		response, unpublishedEvent, err := Post[models.Event](fmt.Sprintf("/api/v1/events/%d/unpublish", event.ID), nil)
+		response, unpublishedEvent, err := Post[models.TyperEvent](fmt.Sprintf("/api/v1/events/%d/unpublish", event.ID), nil)
 
 		if err != nil {
 			t.Errorf("Error executing request: %s", err.Error())
@@ -110,7 +110,7 @@ func TestEventPublishing(t *testing.T) {
 
 	t.Run("Unpublishing draft event is idempotent", testCaseEvent(func(t *testing.T) {
 		desc := "Test Description"
-		event := &models.Event{
+		event := &models.TyperEvent{
 			Name:        "Test Event",
 			Description: &desc,
 			Deadline:    time.Now().Add(24 * time.Hour),
@@ -118,7 +118,7 @@ func TestEventPublishing(t *testing.T) {
 		}
 		dbInstance.Save(event)
 
-		response, unpublishedEvent, err := Post[models.Event](fmt.Sprintf("/api/v1/events/%d/unpublish", event.ID), nil)
+		response, unpublishedEvent, err := Post[models.TyperEvent](fmt.Sprintf("/api/v1/events/%d/unpublish", event.ID), nil)
 
 		if err != nil {
 			t.Errorf("Error executing request: %s", err.Error())
@@ -136,13 +136,13 @@ func TestEventPublishing(t *testing.T) {
 	t.Run("Organizer sees both draft and published events", testCaseEvent(func(t *testing.T) {
 		desc1 := "Test Description"
 		desc2 := "Test Description"
-		draftEvent := &models.Event{
+		draftEvent := &models.TyperEvent{
 			Name:        "Draft Event",
 			Description: &desc1,
 			Deadline:    time.Now().Add(24 * time.Hour),
 			Status:      "draft",
 		}
-		publishedEvent := &models.Event{
+		publishedEvent := &models.TyperEvent{
 			Name:        "Published Event",
 			Description: &desc2,
 			Deadline:    time.Now().Add(24 * time.Hour),
@@ -181,7 +181,7 @@ func TestEventPublishing(t *testing.T) {
 }
 
 func beforeEachEvent() {
-	dbInstance.Where("1 = 1").Delete(&models.Event{})
+	dbInstance.Where("1 = 1").Delete(&models.TyperEvent{})
 	dbInstance.Where("1 = 1").Delete(&models.Question{})
 }
 

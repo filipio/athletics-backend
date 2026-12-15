@@ -22,7 +22,7 @@ type EventInput struct {
 
 func (in EventInput) Validate(*gorm.DB) error { return nil }
 
-func (in EventInput) Apply(m *models.Event) {
+func (in EventInput) Apply(m *models.TyperEvent) {
 	m.Name = in.Name
 	m.Description = in.Description
 	m.Deadline = in.Deadline
@@ -32,7 +32,7 @@ func (in EventInput) Apply(m *models.Event) {
 }
 
 type QuestionInput struct {
-	EventID       uint                     `json:"event_id" validate:"required,id_of=event"`
+	EventID       uint                     `json:"event_id" validate:"required,id_of=typer_event"`
 	Content       string                   `json:"content" validate:"required"`
 	Type          string                   `json:"type" validate:"required,oneof=athlete athletes_three country countries_three numeric_value"`
 	Points        uint                     `json:"points" validate:"required,gte=1"`
@@ -79,7 +79,7 @@ func validateAnswer(db *gorm.DB, questionID uint, content *models.AnswerOfQuesti
 		return err
 	}
 
-	var event models.Event
+	var event models.TyperEvent
 	if err := db.First(&event, question.EventID).Error; err != nil {
 		return err
 	}
