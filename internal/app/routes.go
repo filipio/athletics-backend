@@ -81,12 +81,12 @@ func addRoutes(mux *http.ServeMux, deps *config.Dependencies) {
 
 	handle("GET /api/v1/ranking", auth.UserOnly(controllers.GetRanking(deps)))
 
-	// calendar (public read, admin write)
+	// calendar (public read, editor write)
 	handle("GET /api/v1/calendar-events", controllers.GetAll[models.CalendarEvent](deps))
 	handle("GET /api/v1/calendar-events/{id}", controllers.Get[models.CalendarEvent](deps))
-	handle("POST /api/v1/calendar-events", auth.AdminOnly(controllers.Create[models.CalendarEvent, controllers.CalendarEventInput](deps)))
-	handle("PUT /api/v1/calendar-events/{id}", auth.AdminOnly(controllers.Update[models.CalendarEvent, controllers.CalendarEventInput](deps)))
-	handle("DELETE /api/v1/calendar-events/{id}", auth.AdminOnly(controllers.Delete[models.CalendarEvent](deps)))
+	handle("POST /api/v1/calendar-events", auth.EditorOnly(controllers.Create[models.CalendarEvent, controllers.CalendarEventInput](deps)))
+	handle("PUT /api/v1/calendar-events/{id}", auth.EditorOnly(controllers.Update[models.CalendarEvent, controllers.CalendarEventInput](deps)))
+	handle("DELETE /api/v1/calendar-events/{id}", auth.EditorOnly(controllers.Delete[models.CalendarEvent](deps)))
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		httpio.Encode(w, r, http.StatusNotFound, httpio.ErrorsResponse{

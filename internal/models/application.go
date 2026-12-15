@@ -104,6 +104,12 @@ func toAny[T any](values []T) []any {
 	return result
 }
 
+// true when the current user can see unpublished editorial content
+func isEditorOrAdmin(r *http.Request) bool {
+	user, ok := currentUser(r)
+	return ok && (user.HasRole(httpio.EditorRole) || user.HasRole(httpio.AdminRole))
+}
+
 func currentUser(r *http.Request) (User, bool) {
 	user, ok := r.Context().Value(httpio.UserContextKey).(User)
 	return user, ok

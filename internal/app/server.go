@@ -28,7 +28,7 @@ const shutdownTimeout = 10 * time.Second
 
 func seed(db *gorm.DB) error {
 	roles := map[string]*models.Role{}
-	for _, name := range []string{httpio.AdminRole, httpio.UserRole, httpio.OrganizerRole} {
+	for _, name := range []string{httpio.AdminRole, httpio.UserRole, httpio.OrganizerRole, httpio.EditorRole} {
 		role := models.Role{Name: name}
 		if err := db.FirstOrCreate(&role, models.Role{Name: name}).Error; err != nil {
 			return err

@@ -36,6 +36,10 @@ func (a *AuthMiddleware) OrganizerOnly(next httpio.HandlerWithError) httpio.Hand
 	return a.authMiddleware(next, httpio.OrganizerRole)
 }
 
+func (a *AuthMiddleware) EditorOnly(next httpio.HandlerWithError) httpio.HandlerWithError {
+	return a.authMiddleware(next, httpio.EditorRole)
+}
+
 type accessClaims struct {
 	SessionID string
 	UserID    uint

@@ -4,7 +4,8 @@ import "time"
 
 const AdminRole = "admin"
 const UserRole = "user"
-const OrganizerRole = "organizer"
+const OrganizerRole = "organizer" // manages typer
+const EditorRole = "editor"       // manages news, calendar, broadcasts and venues
 
 const OnlyCurrentUserPath = "/users/me"
 

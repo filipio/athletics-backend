@@ -103,12 +103,41 @@ func TestUsers(t *testing.T) {
 // createUser (re)creates a user with the "user" role and returns an access token
 func createUser(t *testing.T, email, password string) string {
 	t.Helper()
+	return createUserWithRoles(t, email, password)
+}
+
+// createUserWithRoles (re)creates a user with the given roles ("user" when empty) and returns an access token
+func createUserWithRoles(t *testing.T, email, password string, roles ...string) string {
+	t.Helper()
 	dbInstance.Where("email = ?", email).Delete(&models.User{})
 
-	response, _, err := Post[models.UserResponse]("/api/v1/users", httpio.AnyMap{"email": email, "username": email, "password": password})
+	payload := httpio.AnyMap{"email": email, "username": email, "password": password}
+	if len(roles) > 0 {
+		payload["roles"] = roles
+	}
+	response, _, err := Post[models.UserResponse]("/api/v1/users", payload)
 	if err != nil || response.StatusCode != http.StatusOK {
 		t.Fatalf("failed to create user %s: %v", email, err)
 	}
 
 	return loginAs(t, email, password)
+}
+
+// editorToken returns an access token of a user with the "user" and "editor" roles
+// (roles are not hierarchical, only admins pass every check)
+func editorToken(t *testing.T) string {
+	t.Helper()
+	return createUserWithRoles(t, "editor@example.com", "editor-password", httpio.UserRole, httpio.EditorRole)
+}
+
+// expectStatus sends a request with the given token ("" = anonymous) and fails the test on a different status
+func expectStatus(t *testing.T, method, path string, body any, token string, expected int) {
+	t.Helper()
+	response, result, err := executeHttpWithToken[any](method, path, body, token)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	if response.StatusCode != expected {
+		t.Fatalf("%s %s: expected %d, got %d: %v", method, path, expected, response.StatusCode, *result)
+	}
 }

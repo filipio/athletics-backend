@@ -97,7 +97,7 @@ type CreateUserInput struct {
 	Email    string   `json:"email" validate:"required,email"`
 	Username string   `json:"username" validate:"required"`
 	Password string   `json:"password" validate:"required,min=8"`
-	Roles    []string `json:"roles" validate:"omitempty,dive,oneof=admin user organizer"`
+	Roles    []string `json:"roles" validate:"omitempty,dive,oneof=admin user organizer editor"`
 }
 
 func (in CreateUserInput) Validate(*gorm.DB) error { return nil }
@@ -106,7 +106,7 @@ type UpdateUserInput struct {
 	Email    string   `json:"email" validate:"required,email"`
 	Username string   `json:"username" validate:"required"`
 	Password string   `json:"password" validate:"omitempty,min=8"` // empty keeps the current password
-	Roles    []string `json:"roles" validate:"omitempty,dive,oneof=admin user organizer"`
+	Roles    []string `json:"roles" validate:"omitempty,dive,oneof=admin user organizer editor"`
 }
 
 func (in UpdateUserInput) Validate(*gorm.DB) error { return nil }
