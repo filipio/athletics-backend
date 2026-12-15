@@ -12,6 +12,10 @@ RUN mkdir /user && \
     echo 'nobody:x:65534:65534:nobody:/:' > /user/passwd && \
     echo 'nobody:x:65534:' > /user/group
 
+# CA certificates (outbound HTTPS, e.g. Resend) and time zone data (Europe/Warsaw)
+# are not part of the scratch image, they are copied from this stage.
+RUN apk add --no-cache ca-certificates tzdata
+
 # Set the working directory outside $GOPATH to enable the support for modules.
 WORKDIR /app
 
@@ -34,6 +38,10 @@ FROM scratch AS final
 
 # Import the user and group files from the first stage.
 COPY --from=builder /user/group /user/passwd /etc/
+
+# Import CA certificates and time zone data from the first stage.
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
 
 # Import the compiled executable from the first stage.
 COPY --from=builder /app_main /app
