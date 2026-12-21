@@ -75,6 +75,17 @@ type EmailSendError struct {
 	OriginalError error
 }
 
+func (e EmailSendError) Error() string {
+	if e.OriginalError == nil {
+		return "sending email failed"
+	}
+	return "sending email: " + e.OriginalError.Error()
+}
+
+func (e EmailSendError) Unwrap() error {
+	return e.OriginalError
+}
+
 type InvalidRefreshTokenError struct {
 	AppError
 }
