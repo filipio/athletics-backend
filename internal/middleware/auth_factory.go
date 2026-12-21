@@ -28,6 +28,10 @@ func (a *AuthMiddleware) AdminOnly(next httpio.HandlerWithError) httpio.HandlerW
 	return a.authMiddleware(next, httpio.AdminRole)
 }
 
+func (a *AuthMiddleware) Authenticated(next httpio.HandlerWithError) httpio.HandlerWithError {
+	return a.authMiddleware(next, "")
+}
+
 func (a *AuthMiddleware) UserOnly(next httpio.HandlerWithError) httpio.HandlerWithError {
 	return a.authMiddleware(next, httpio.UserRole)
 }
@@ -78,7 +82,7 @@ func (a *AuthMiddleware) authMiddleware(next httpio.HandlerWithError, requiredRo
 		}
 
 		// roles come from the database, so role changes apply immediately
-		if !user.HasRole(httpio.AdminRole) && !user.HasRole(requiredRole) {
+		if requiredRole != "" && !user.HasRole(httpio.AdminRole) && !user.HasRole(requiredRole) {
 			return httpio.ActionForbiddenError{}
 		}
 

@@ -38,7 +38,7 @@ migrations/               Atlas migrations (+ atlas.sum)
 ## Architecture
 
 ### Request flow
-`routes.go` → `ErrorsMiddleware` → auth middleware (`AdminOnly` / `UserOnly` / `OrganizerOnly` / `EditorOnly`) → controller → GORM. Public routes have no auth middleware, so there is no user in the request context.
+`routes.go` → `ErrorsMiddleware` → auth middleware (`Authenticated` / `AdminOnly` / `UserOnly` / `OrganizerOnly` / `EditorOnly`) → controller → GORM. Public routes have no auth middleware, so there is no user in the request context.
 Global middleware (outer → inner): logging → recover → body limit (1 MB) → `/users/me` marker → CORS → mux.
 
 Dependencies (`*config.Dependencies`: `DB`, `Workers`, `EmailSender`) are passed to controllers and middleware constructors — there is no DB in the request context.

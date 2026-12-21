@@ -37,7 +37,7 @@ func addRoutes(mux *http.ServeMux, deps *config.Dependencies) {
 	handle("POST /api/v1/auth/verify-email", authLimit.Limit(controllers.VerifyEmail(deps)))
 	handle("POST /api/v1/login", authLimit.Limit(controllers.Login(deps)))
 	handle("POST /api/v1/auth/refresh", authLimit.Limit(controllers.RefreshToken(deps)))
-	handle("POST /api/v1/auth/logout", auth.UserOnly(controllers.Logout(deps)))
+	handle("POST /api/v1/auth/logout", auth.Authenticated(controllers.Logout(deps)))
 
 	// users (admin)
 	handle("GET /api/v1/users", auth.AdminOnly(controllers.GetAll[models.User](deps)))
@@ -47,7 +47,7 @@ func addRoutes(mux *http.ServeMux, deps *config.Dependencies) {
 	handle("DELETE /api/v1/users/{id}", auth.AdminOnly(controllers.Delete[models.User](deps)))
 
 	// current user
-	handle("GET /api/v1/users/me", auth.UserOnly(controllers.Get[models.User](deps)))
+	handle("GET /api/v1/users/me", auth.Authenticated(controllers.Get[models.User](deps)))
 	handle("GET /api/v1/users/me/ranking", auth.UserOnly(controllers.GetMyRanking(deps)))
 	handle("GET /api/v1/users/me/answers", auth.UserOnly(controllers.GetAll[models.Answer](deps)))
 	handle("GET /api/v1/users/me/answers/{id}", auth.UserOnly(controllers.Get[models.Answer](deps)))

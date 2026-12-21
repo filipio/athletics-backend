@@ -30,6 +30,28 @@ func TestEditorRole(t *testing.T) {
 		expectStatus(t, "GET", "/api/v1/events", nil, token, http.StatusOK)
 	})
 
+	t.Run("editor without user role can read profile and log out", func(t *testing.T) {
+		email := "editor-only@example.com"
+		createUserWithRoles(t, email, "some-password", httpio.EditorRole)
+
+		_, login, err := Post[map[string]any]("/api/v1/login", httpio.AnyMap{"email": email, "password": "some-password"})
+		if err != nil {
+			t.Fatalf("login failed: %v", err)
+		}
+		accessToken := (*login)["access_token"].(string)
+		refreshToken := (*login)["refresh_token"].(string)
+
+		expectStatus(t, "GET", "/api/v1/users/me", nil, accessToken, http.StatusOK)
+		expectStatus(t, "POST", "/api/v1/auth/logout", nil, accessToken, http.StatusOK)
+		expectStatus(t, "POST", "/api/v1/auth/refresh", httpio.AnyMap{"refresh_token": refreshToken}, "", http.StatusUnauthorized)
+		expectStatus(t, "GET", "/api/v1/users/me", nil, accessToken, http.StatusUnauthorized)
+	})
+
+	t.Run("profile and logout require a token", func(t *testing.T) {
+		expectStatus(t, "GET", "/api/v1/users/me", nil, "", http.StatusUnauthorized)
+		expectStatus(t, "POST", "/api/v1/auth/logout", nil, "", http.StatusUnauthorized)
+	})
+
 	t.Run("organizer is not an editor", func(t *testing.T) {
 		expectStatus(t, "POST", "/api/v1/calendar", calendarPayload("x", "2027-01-01"), organizerToken(t), http.StatusUnauthorized)
 	})
