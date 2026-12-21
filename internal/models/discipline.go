@@ -7,7 +7,7 @@ import (
 
 type Discipline struct {
 	AppModel
-	Name     string    `json:"name" gorm:"not null"`
+	Name     string    `json:"name" gorm:"not null;uniqueIndex:idx_disciplines_lower_name,expression:lower(name)"`
 	Type     string    `json:"type" gorm:"not null"`
 	Athletes []Athlete `json:"athletes" gorm:"many2many:athletes_disciplines;constraint:OnDelete:CASCADE"`
 }
