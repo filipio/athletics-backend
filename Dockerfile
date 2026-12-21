@@ -1,6 +1,6 @@
 # Accept the Go version for the image to be set as a build argument.
 # Keep in sync with go.mod
-ARG GO_VERSION=1.25.3
+ARG GO_VERSION=1.26.12
 
 
 # First stage: build the executable.
@@ -46,7 +46,7 @@ COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
 # Import the compiled executable from the first stage.
 COPY --from=builder /app_main /app
 
-# Atlas and the migrations for the Railway pre-deploy command (see railway.json).
+# Atlas and the migrations for the Railway pre-deploy command (set on the Railway service).
 COPY --from=arigaio/atlas:1.4.0 /atlas /atlas
 COPY ./migrations /migrations
 COPY ./atlas.railway.hcl /atlas.railway.hcl
