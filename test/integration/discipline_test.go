@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/filipio/athletics-backend/internal/models"
 	"github.com/filipio/athletics-backend/pkg/httpio"
@@ -119,6 +120,65 @@ func TestDisciplines(t *testing.T) {
 		err := dbInstance.Exec("INSERT INTO disciplines (name, type, created_at, updated_at) VALUES ('skok W DAL', 'jump', now(), now())").Error
 		if err == nil || !strings.Contains(err.Error(), "idx_disciplines_lower_name") || !strings.Contains(err.Error(), "23505") {
 			t.Fatalf("expected unique violation on idx_disciplines_lower_name, got %v", err)
+		}
+	})
+
+	t.Run("a duplicate saved concurrently is a validation error", func(t *testing.T) {
+		setup()
+		other := createDiscipline(t, "rzut dyskiem", "throw")
+
+		for _, request := range []struct{ method, path, blockedQuery string }{
+			{"POST", "/api/v1/disciplines", `INSERT INTO "disciplines"%`},
+			{"PUT", fmt.Sprintf("/api/v1/disciplines/%d", other.ID), `UPDATE "disciplines"%`},
+		} {
+			dbInstance.Exec("DELETE FROM disciplines WHERE lower(name) = 'rzut młotem'")
+
+			// the uncommitted row is invisible to the BeforeSave check, so the request only hits the unique index
+			tx := dbInstance.Begin()
+			if err := tx.Exec("INSERT INTO disciplines (name, type, created_at, updated_at) VALUES ('Rzut młotem', 'throw', now(), now())").Error; err != nil {
+				tx.Rollback()
+				t.Fatal(err)
+			}
+
+			type result struct {
+				response *http.Response
+				body     *map[string]any
+				err      error
+			}
+			done := make(chan result, 1)
+			go func() {
+				response, body, err := executeHttp[map[string]any](request.method, request.path, httpio.AnyMap{"name": "rzut młotem", "type": "throw"})
+				done <- result{response, body, err}
+			}()
+
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				var waiting int64
+				dbInstance.Raw("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE ?", request.blockedQuery).Scan(&waiting)
+				if waiting > 0 {
+					break
+				}
+				if time.Now().After(deadline) {
+					tx.Rollback()
+					t.Fatalf("%s: request never waited on the unique index", request.method)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			if err := tx.Commit().Error; err != nil {
+				t.Fatal(err)
+			}
+
+			got := <-done
+			if got.err != nil {
+				t.Fatal(got.err)
+			}
+			if got.response.StatusCode != http.StatusBadRequest {
+				t.Fatalf("%s: expected 400, got %d %v", request.method, got.response.StatusCode, *got.body)
+			}
+			details := (*got.body)["details"].([]any)[0].(map[string]any)
+			if (*got.body)["error_type"] != "validation_error" || details["details"] != "discipline already exists" || details["path"].([]any)[0] != "name" {
+				t.Fatalf("%s: expected duplicate name error, got %v", request.method, *got.body)
+			}
 		}
 	})
 
