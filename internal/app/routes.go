@@ -60,8 +60,8 @@ func addRoutes(mux *http.ServeMux, deps *config.Dependencies) {
 	handle("GET /api/v1/athletes/{id}", auth.UserOnly(controllers.Get[models.Athlete](deps)))
 	handle("GET /api/v1/disciplines", auth.UserOnly(controllers.GetAll[models.Discipline](deps)))
 	handle("GET /api/v1/disciplines/{id}", auth.UserOnly(controllers.Get[models.Discipline](deps)))
-	handle("POST /api/v1/disciplines", auth.AdminOnly(controllers.Create[models.Discipline, controllers.DisciplineInput](deps)))
-	handle("PUT /api/v1/disciplines/{id}", auth.AdminOnly(controllers.Update[models.Discipline, controllers.DisciplineInput](deps)))
+	handle("POST /api/v1/disciplines", auth.AdminOnly(controllers.UniqueDisciplineName(controllers.Create[models.Discipline, controllers.DisciplineInput](deps))))
+	handle("PUT /api/v1/disciplines/{id}", auth.AdminOnly(controllers.UniqueDisciplineName(controllers.Update[models.Discipline, controllers.DisciplineInput](deps))))
 	handle("DELETE /api/v1/disciplines/{id}", auth.AdminOnly(controllers.DeleteDiscipline(deps)))
 	handle("POST /api/v1/admin/athletes/import", auth.AdminOnly(controllers.ImportAthletes(deps)))
 
