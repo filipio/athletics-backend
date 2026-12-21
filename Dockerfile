@@ -46,6 +46,11 @@ COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
 # Import the compiled executable from the first stage.
 COPY --from=builder /app_main /app
 
+# Atlas and the migrations for the Railway pre-deploy command (see railway.json).
+COPY --from=arigaio/atlas:1.4.0 /atlas /atlas
+COPY ./migrations /migrations
+COPY ./atlas.railway.hcl /atlas.railway.hcl
+
 # Perform any further action as an unprivileged user.
 USER nobody:nobody
 
