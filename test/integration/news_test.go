@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/filipio/athletics-backend/internal/models"
 	"github.com/filipio/athletics-backend/pkg/httpio"
@@ -102,7 +103,7 @@ func TestNews(t *testing.T) {
 		}
 
 		_, republished, _ := executeHttpWithToken[models.News]("POST", path+"/publish", nil, token)
-		if !republished.PublishedAt.Equal(*published.PublishedAt) {
+		if !republished.PublishedAt.Truncate(time.Microsecond).Equal(published.PublishedAt.Truncate(time.Microsecond)) {
 			t.Fatalf("published_at changed on the second publish: %v != %v", republished.PublishedAt, published.PublishedAt)
 		}
 

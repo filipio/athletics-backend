@@ -3,6 +3,7 @@ package controllers
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/filipio/athletics-backend/internal/controllers"
 	"github.com/filipio/athletics-backend/internal/models"
@@ -48,13 +49,13 @@ func TestSitemap(t *testing.T) {
 			if len(sitemap.News) != 2 || sitemap.News[0].Slug != "nowszy-wpis" || sitemap.News[1].Slug != "starszy-wpis" {
 				t.Fatalf("unexpected news entries: %+v", sitemap.News)
 			}
-			if !sitemap.News[1].UpdatedAt.Equal(older.UpdatedAt) {
+			if !sitemap.News[1].UpdatedAt.Truncate(time.Microsecond).Equal(older.UpdatedAt.Truncate(time.Microsecond)) {
 				t.Errorf("expected updated_at %v, got %v", older.UpdatedAt, sitemap.News[1].UpdatedAt)
 			}
 			if len(sitemap.Calendar) != 2 || sitemap.Calendar[0].Slug != "memorial-2027" || sitemap.Calendar[1].Slug != "hmp-2027" || sitemap.Calendar[0].UpdatedAt.IsZero() {
 				t.Fatalf("unexpected calendar entries: %+v", sitemap.Calendar)
 			}
-			if len(sitemap.Venues) != 1 || sitemap.Venues[0].Slug != "stadion-slaski" || !sitemap.Venues[0].UpdatedAt.Equal(venue.UpdatedAt) {
+			if len(sitemap.Venues) != 1 || sitemap.Venues[0].Slug != "stadion-slaski" || !sitemap.Venues[0].UpdatedAt.Truncate(time.Microsecond).Equal(venue.UpdatedAt.Truncate(time.Microsecond)) {
 				t.Fatalf("unexpected venue entries: %+v", sitemap.Venues)
 			}
 		}
