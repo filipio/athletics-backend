@@ -443,6 +443,30 @@ paths:
                 $ref: '#/components/schemas/PaginatedDisciplineResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+        - Disciplines
+      summary: Create discipline
+      description: Admin only. Names are unique, ignoring case.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisciplinePayload'
+      responses:
+        '200':
+          description: Discipline created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisciplineResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/v1/disciplines/{id}:
     get:
@@ -465,6 +489,60 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DisciplineResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+        - Disciplines
+      summary: Update discipline
+      description: Admin only. Full replacement. Names are unique, ignoring case.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisciplinePayload'
+      responses:
+        '200':
+          description: Discipline updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisciplineResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+        - Disciplines
+      summary: Delete discipline
+      description: Admin only. A discipline assigned to athletes can't be deleted (400 validation error).
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Discipline deleted (empty object)
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -2535,6 +2613,19 @@ components:
             $ref: '#/components/schemas/AthleteResponse'
         pagination_info:
           $ref: '#/components/schemas/PaginationInfo'
+
+    DisciplinePayload:
+      type: object
+      required:
+        - name
+        - type
+      properties:
+        name:
+          type: string
+          example: skok o tyczce
+        type:
+          type: string
+          example: jump
 
     DisciplineResponse:
       type: object

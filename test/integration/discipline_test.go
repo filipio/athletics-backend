@@ -1,0 +1,148 @@
+package controllers
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+
+	"github.com/filipio/athletics-backend/internal/models"
+	"github.com/filipio/athletics-backend/pkg/httpio"
+)
+
+func createDiscipline(t *testing.T, name, disciplineType string) models.DisciplineResponse {
+	t.Helper()
+	response, created, err := Post[models.DisciplineResponse]("/api/v1/disciplines", httpio.AnyMap{"name": name, "type": disciplineType})
+	if err != nil || response.StatusCode != http.StatusOK {
+		t.Fatalf("failed to create discipline %s: %v", name, err)
+	}
+	return *created
+}
+
+func TestDisciplines(t *testing.T) {
+	setup := func() {
+		cleanTables(&models.Answer{}, &models.Athlete{}, &models.Discipline{})
+	}
+
+	t.Run("admin creates, updates and deletes a discipline", func(t *testing.T) {
+		setup()
+
+		response, created, err := Post[models.DisciplineResponse]("/api/v1/disciplines", httpio.AnyMap{"name": " skok o tyczce ", "type": "jump", "id": 999999})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != http.StatusOK || created.ID == 999999 || created.Name != "skok o tyczce" || created.Type != "jump" {
+			t.Fatalf("unexpected created discipline %d: %+v", response.StatusCode, created)
+		}
+
+		path := fmt.Sprintf("/api/v1/disciplines/%d", created.ID)
+		response, updated, err := Put[models.DisciplineResponse](path, httpio.AnyMap{"name": "skok wzwyż", "type": "jump"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != http.StatusOK || updated.ID != created.ID || updated.Name != "skok wzwyż" {
+			t.Fatalf("unexpected update result %d: %+v", response.StatusCode, updated)
+		}
+
+		// keeping its own name is not a duplicate
+		expectStatus(t, "PUT", path, httpio.AnyMap{"name": "skok wzwyż", "type": "jump"}, adminToken, http.StatusOK)
+
+		response, found, err := Get[models.DisciplineResponse](path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != http.StatusOK || found.Name != "skok wzwyż" || found.Type != "jump" {
+			t.Fatalf("unexpected discipline %d: %+v", response.StatusCode, found)
+		}
+
+		expectStatus(t, "DELETE", path, nil, adminToken, http.StatusOK)
+		expectStatus(t, "GET", path, nil, adminToken, http.StatusNotFound)
+	})
+
+	t.Run("validation errors", func(t *testing.T) {
+		setup()
+		existing := createDiscipline(t, "100m", "sprint")
+		other := createDiscipline(t, "200m", "sprint")
+
+		for _, payload := range []httpio.AnyMap{
+			{"type": "sprint"},
+			{"name": "  ", "type": "sprint"},
+			{"name": "400m"},
+			{"name": "400m", "type": " "},
+			{"name": "100m", "type": "sprint"},
+			{"name": " 100M ", "type": "sprint"},
+		} {
+			response, result, err := Post[httpio.ErrorsResponse]("/api/v1/disciplines", payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if response.StatusCode != http.StatusBadRequest || result.ErrorType != "validation_error" {
+				t.Errorf("%v: expected 400 validation_error, got %d %v", payload, response.StatusCode, result)
+			}
+		}
+
+		response, result, err := Put[map[string]any](fmt.Sprintf("/api/v1/disciplines/%d", other.ID), httpio.AnyMap{"name": "100m", "type": "sprint"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		details := (*result)["details"].([]any)[0].(map[string]any)
+		if response.StatusCode != http.StatusBadRequest || details["details"] != "discipline already exists" || details["path"].([]any)[0] != "name" {
+			t.Fatalf("expected duplicate name error, got %d %v", response.StatusCode, *result)
+		}
+
+		var count int64
+		dbInstance.Model(&models.Discipline{}).Where("name = ?", "100m").Count(&count)
+		if count != 1 {
+			t.Fatalf("expected one 100m discipline (id %d), got %d", existing.ID, count)
+		}
+	})
+
+	t.Run("unknown ids", func(t *testing.T) {
+		payload := httpio.AnyMap{"name": "maraton", "type": "road"}
+		expectStatus(t, "PUT", "/api/v1/disciplines/987654321", payload, adminToken, http.StatusNotFound)
+		expectStatus(t, "DELETE", "/api/v1/disciplines/987654321", nil, adminToken, http.StatusNotFound)
+	})
+
+	t.Run("a discipline assigned to athletes can't be deleted", func(t *testing.T) {
+		setup()
+		response, _, err := Post[any](importPath, []httpio.AnyMap{importRow("14535586", "Ewa", "Swoboda")})
+		if err != nil || response.StatusCode != http.StatusOK {
+			t.Fatalf("failed to import athlete: %v", err)
+		}
+		discipline := createDiscipline(t, "100m", "sprint")
+		athlete := athleteByWaID(t, "14535586")
+		dbInstance.Exec("INSERT INTO athletes_disciplines (discipline_id, athlete_id) VALUES (?, ?)", discipline.ID, athlete.ID)
+
+		path := fmt.Sprintf("/api/v1/disciplines/%d", discipline.ID)
+		response, result, err := Delete[map[string]any](path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != http.StatusBadRequest || (*result)["error_type"] != "validation_error" {
+			t.Fatalf("expected 400 validation_error, got %d %v", response.StatusCode, *result)
+		}
+
+		if athlete := athleteByWaID(t, "14535586"); len(athlete.Disciplines) != 1 || athlete.Disciplines[0].ID != discipline.ID {
+			t.Fatalf("athlete link must be kept, got %+v", athlete.Disciplines)
+		}
+		expectStatus(t, "GET", path, nil, adminToken, http.StatusOK)
+	})
+
+	t.Run("permissions", func(t *testing.T) {
+		setup()
+		discipline := createDiscipline(t, "skok o tyczce", "jump")
+		path := fmt.Sprintf("/api/v1/disciplines/%d", discipline.ID)
+		payload := httpio.AnyMap{"name": "trójskok", "type": "jump"}
+
+		for _, token := range []string{"", userToken(t), editorToken(t), organizerToken(t)} {
+			expectStatus(t, "POST", "/api/v1/disciplines", payload, token, http.StatusUnauthorized)
+			expectStatus(t, "PUT", path, payload, token, http.StatusUnauthorized)
+			expectStatus(t, "DELETE", path, nil, token, http.StatusUnauthorized)
+		}
+
+		expectStatus(t, "GET", path, nil, userToken(t), http.StatusOK)
+		response, found, err := Get[models.DisciplineResponse](path)
+		if err != nil || response.StatusCode != http.StatusOK || found.Name != "skok o tyczce" {
+			t.Fatalf("discipline must be unchanged, got %d %+v", response.StatusCode, found)
+		}
+	})
+}
