@@ -3,6 +3,7 @@ package controllers
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/filipio/athletics-backend/internal/models"
@@ -93,6 +94,31 @@ func TestDisciplines(t *testing.T) {
 		dbInstance.Model(&models.Discipline{}).Where("name = ?", "100m").Count(&count)
 		if count != 1 {
 			t.Fatalf("expected one 100m discipline (id %d), got %d", existing.ID, count)
+		}
+	})
+
+	t.Run("names differing only in case are duplicates", func(t *testing.T) {
+		setup()
+		createDiscipline(t, "Skok w dal", "jump")
+		other := createDiscipline(t, "trójskok", "jump")
+
+		for _, request := range []struct{ method, path string }{
+			{"POST", "/api/v1/disciplines"},
+			{"PUT", fmt.Sprintf("/api/v1/disciplines/%d", other.ID)},
+		} {
+			response, result, err := executeHttp[map[string]any](request.method, request.path, httpio.AnyMap{"name": "SKOK W DAL", "type": "jump"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			details := (*result)["details"].([]any)[0].(map[string]any)
+			if response.StatusCode != http.StatusBadRequest || details["details"] != "discipline already exists" {
+				t.Errorf("%s: expected duplicate name error, got %d %v", request.method, response.StatusCode, *result)
+			}
+		}
+
+		err := dbInstance.Exec("INSERT INTO disciplines (name, type, created_at, updated_at) VALUES ('skok W DAL', 'jump', now(), now())").Error
+		if err == nil || !strings.Contains(err.Error(), "idx_disciplines_lower_name") || !strings.Contains(err.Error(), "23505") {
+			t.Fatalf("expected unique violation on idx_disciplines_lower_name, got %v", err)
 		}
 	})
 

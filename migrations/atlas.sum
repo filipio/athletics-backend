@@ -1,4 +1,4 @@
-h1:xKvcT4z9f7uKXXAHy36TH0vezD7khaySRNWuEvc+Es8=
+h1:5WCeXd88ch3X6nPieYwqOldPSalP/5vitJkTQ6w1eEc=
 20241024132455.sql h1:dQdoI9eiMBp8IumMQ01ofU+ZmxW8ehIGpXJKDdHmvuw=
 20241026102230_text_search_extension.sql h1:lLM65JkxGD96f25IdanCcYT0dsOkl/UoSOjoP9oRjO0=
 20241026102407_athletes_full_name_indexes.sql h1:wOLplMLuflPGvad2/zAvDYN1fo/axMi5FHWyNp6MTnA=
@@ -25,3 +25,4 @@ h1:xKvcT4z9f7uKXXAHy36TH0vezD7khaySRNWuEvc+Es8=
 20261215130000_calendar_events_reshape.sql h1:cd8wmm7Dcbes9RMq/xYO7bOOk3B5eOxX2KuKqcAxf9o=
 20261215140000_broadcasts_and_venues.sql h1:tUIJyQbK8azEGqP07gvIcx638Z92MAZwPziMEBk0254=
 20261215150000_typer_events_and_athletes_wa_id.sql h1:LxEzAmML1gHa2qGOTecb1EK3FlmYMT9uiW9ifASoSms=
+20261221115519_disciplines_lower_name_unique.sql h1:nKuJCyZPAmltIJvG2k1TJBpAej6OChYaub12fwQnpgE=
