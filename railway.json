@@ -1,6 +1,0 @@
-{
-  "$schema": "https://railway.com/railway.schema.json",
-  "deploy": {
-    "preDeployCommand": "/atlas migrate apply --config file:///atlas.railway.hcl --env railway"
-  }
-}

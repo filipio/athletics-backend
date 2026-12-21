@@ -1,6 +1,6 @@
 module github.com/filipio/athletics-backend
 
-go 1.25.3
+go 1.26.12
 
 require (
 	github.com/joho/godotenv v1.5.1
@@ -12,7 +12,7 @@ require github.com/google/go-cmp v0.6.0
 
 require (
 	ariga.io/atlas-provider-gorm v0.5.0
-	github.com/golang-jwt/jwt/v5 v5.2.1
+	github.com/golang-jwt/jwt/v5 v5.2.2
 	github.com/riverqueue/river v0.14.1
 	github.com/riverqueue/river/riverdriver/riverdatabasesql v0.14.1
 	github.com/riverqueue/river/rivertype v0.14.1
@@ -56,17 +56,17 @@ require (
 	github.com/iancoleman/strcase v0.3.0
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/pgx/v5 v5.7.1
+	github.com/jackc/pgx/v5 v5.9.2
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/leodido/go-urn v1.4.0 // indirect
 	github.com/riverqueue/river/riverdriver/riverpgxv5 v0.14.1
-	github.com/stretchr/testify v1.9.0 // indirect
-	golang.org/x/crypto v0.47.0
-	golang.org/x/net v0.49.0 // indirect
-	golang.org/x/sync v0.19.0 // indirect
-	golang.org/x/sys v0.40.0 // indirect
-	golang.org/x/text v0.33.0
+	github.com/stretchr/testify v1.11.1 // indirect
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0
 	gorm.io/datatypes v1.2.2
 )
