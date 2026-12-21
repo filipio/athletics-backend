@@ -1,0 +1,74 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: athletics_backend_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+
+    env:
+      DB_HOST: localhost
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: athletics_backend_test
+      DB_PORT: "5432"
+      DB_SSLMODE: disable
+      DB_URL: postgres://postgres:postgres@localhost:5432/athletics_backend_test?sslmode=disable
+      PORT: "8080"
+      JWT_SIGNING_SECRET: ci-dummy-jwt-signing-secret
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: admin123
+      ADMIN_USERNAME: admin
+      RESEND_API_KEY: ci-dummy
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: build
+        run: go build ./...
+
+      - name: vet
+        run: go vet ./...
+
+      - name: apply migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for f in $(ls migrations/*.sql | sort); do
+            echo "applying $f"
+            psql -h localhost -U postgres -d athletics_backend_test -v ON_ERROR_STOP=1 -q -1 -f "$f"
+          done
+
+      # the test server loads ../../.env.test unless APP_ENV=prod; env vars above take precedence
+      - name: write .env.test
+        run: touch .env.test
+
+      - name: test
+        run: go test ./... -count=1
