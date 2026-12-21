@@ -290,6 +290,28 @@ func (in *NewsInput) Apply(m *models.News) {
 	m.CalendarEventID = in.CalendarEventID
 }
 
+type DisciplineInput struct {
+	Name string `json:"name" validate:"required"`
+	Type string `json:"type" validate:"required"`
+}
+
+func (in *DisciplineInput) Validate(*gorm.DB) error {
+	in.Name = strings.TrimSpace(in.Name)
+	in.Type = strings.TrimSpace(in.Type)
+	if in.Name == "" {
+		return requiredError("name")
+	}
+	if in.Type == "" {
+		return requiredError("type")
+	}
+	return nil
+}
+
+func (in *DisciplineInput) Apply(m *models.Discipline) {
+	m.Name = in.Name
+	m.Type = in.Type
+}
+
 func requiredError(field string) error {
 	return httpio.AppValidationError{FieldPath: field, AppError: httpio.AppError{Message: "field is required"}}
 }
